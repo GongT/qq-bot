@@ -2,6 +2,8 @@
 	"extends": "./node_modules/@build-script/baseline-rig/package/tsconfig.json",
 	"compilerOptions": {
 		"noEmit": true,
+		"skipLibCheck": true,
+		"allowImportingTsExtensions": true,
 		"typeRoots": ["./node_modules/@types", "./node_modules"],
 		"types": [],
 		"tsBuildInfoFile": "./lib/tooling.tsbuildinfo",

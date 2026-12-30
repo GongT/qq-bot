@@ -22,11 +22,15 @@
 		"@idlebox/common": "^1.6.5",
 		"@idlebox/node": "^1.5.6",
 		"context": "workspace:",
-		"execa": "^10.2.1"
+		"execa": "^10.2.1",
+		"undici": "^8.14.1"
 	},
 	"devDependencies": {
+		"@build-script/baseline-rig": "^1.1.9",
+		"@idlebox/logger": "^1.0.6",
 		"@types/node": "^26.6.12",
 		"vite": "^8.4.6",
-		"vite-plugin-checker": "^1.2.0"
+		"vite-plugin-checker": "^1.2.0",
+		"vitest": "^5.1.2"
 	}
 }

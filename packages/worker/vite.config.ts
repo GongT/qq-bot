@@ -2,8 +2,6 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { defineConfig } from 'vite';
 import checker from 'vite-plugin-checker';
 
-declare module 'eslint' {}
-
 export default defineConfig({
 	plugins: [
 		cloudflare({

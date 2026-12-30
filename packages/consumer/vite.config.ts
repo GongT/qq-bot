@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import checker from 'vite-plugin-checker';
 
@@ -11,7 +12,16 @@ export default defineConfig({
 			overlay: false,
 		}),
 	],
-	environments: {
-		worker: { build: { sourcemap: true } },
+	build: {
+		lib: {
+			entry: resolve(import.meta.dirname, 'src/index.ts'),
+			formats: ['es'],
+			fileName: 'index',
+		},
+		outDir: 'lib',
+		emptyOutDir: true,
+		rollupOptions: {
+			external: [/^node:/, '@idlebox/cli', '@idlebox/common', '@idlebox/node', 'context', 'execa', 'undici'],
+		},
 	},
 });

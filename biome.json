@@ -12,6 +12,11 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": ["**/workers-types.d.ts"],
+			"linter": { "enabled": false },
+			"formatter": { "enabled": false }
 		}
 	]
 }

@@ -1,5 +1,5 @@
 {
-	"name": "consumer",
+	"name": "consumer-example",
 	"version": "1.0.0",
 	"description": "显示所有消息，然后不进行任何处理",
 	"type": "module",
@@ -25,7 +25,10 @@
 		"execa": "^10.2.1"
 	},
 	"devDependencies": {
+		"@build-script/baseline-rig": "^1.1.9",
+		"@types/node": "^26.6.12",
 		"vite": "^8.4.6",
-		"vite-plugin-checker": "^1.2.0"
+		"vite-plugin-checker": "^1.2.0",
+		"vitest": "^5.1.2"
 	}
 }

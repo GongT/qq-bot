@@ -1,11 +1,12 @@
 {
 	"extends": "../node_modules/@build-script/baseline-rig/package/tsconfig.json",
 	"compilerOptions": {
-		"rootDir": "./",
-		"outDir": "../lib",
-		"typeRoots": ["../node_modules/@types", "../node_modules"],
 		"lib": ["esnext"],
 		"types": [],
+		"skipLibCheck": true,
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
 		"tsBuildInfoFile": "../lib/src.tsbuildinfo",
 	},
+	"include": ["./**/*.ts", "../cloudflare.config.ts", "../../../build/shared.config.ts"],
 }
