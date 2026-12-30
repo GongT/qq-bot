@@ -8,6 +8,6 @@
 		"types": [],
 		"tsBuildInfoFile": "./lib/tooling.tsbuildinfo",
 	},
-	"files": ["packages/worker/cloudflare.config.ts", "packages/worker/vite.config.ts", "packages/consumer/vite.config.ts"],
+	"files": ["packages/worker/cloudflare.config.ts", "packages/worker/vite.config.ts", "packages/consumer/vite.config.ts", "packages/mcp-server/vite.config.ts"],
 	"include": ["build/**/*.ts", "packages/worker/scripts/**/*.ts"],
 }

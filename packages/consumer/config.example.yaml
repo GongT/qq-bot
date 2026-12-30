@@ -1,0 +1,65 @@
+# QQ 机器人 consumer 配置文件示例
+#
+# 用法: 复制本文件为 config.yaml (或 config.json), 把示例值换成自己的值, 然后运行:
+#   pnpm --dir packages/consumer run build
+#   node packages/consumer/lib/index.js --config ./packages/consumer/config.yaml
+#
+# 说明:
+# - YAML 和 JSON 格式都支持, 用文件扩展名 .yaml、.yml 或 .json 区分
+# - 键名与命令行参数一一对应, 例如 worker-url 对应 --worker-url; 也支持驼峰写法 workerUrl
+# - 命令行参数和环境变量的优先级都高于本文件, 顺序是: 命令行参数 > 环境变量 > 配置文件 > 默认值
+# - 相对路径相对于运行命令时所在的目录
+# - 值为空 (写成 key:) 时视为没有配置该项
+
+# ---------------------------------------------------------------- 必填项
+
+# Worker 的访问地址, 即部署后可以通过浏览器打开的地址
+worker-url: https://qq.example.com
+
+# Worker 的预共享密钥, 必须与部署 Worker 时 .env.vars 里的 HTTP_PSK 相同
+psk: 换成你的 HTTP_PSK
+
+# Cloudflare 账户 ID, 在 Cloudflare 控制台右侧可以看到
+d1-account-id: 换成你的 Cloudflare 账户 ID
+
+# D1 数据库 ID, 在 Cloudflare 控制台的 D1 页面可以看到数据库的 ID
+d1-database-id: 换成你的 D1 数据库 ID
+
+# 拥有 D1 读写权限的 Cloudflare API Token, 在 Cloudflare 控制台的 API 令牌页面创建
+cf-api-token: 换成你的 Cloudflare API Token
+
+# ---------------------------------------------------------------- 可选项
+
+# 访问 Cloudflare 时使用的 HTTP 代理地址, 例如 http://127.0.0.1:7890; 不填则直接连接
+# proxy: http://127.0.0.1:7890
+
+# 记录处理进度的文件, 默认 ./consumer-cursor.txt
+# 同一台电脑运行多个 consumer 时, 每个实例必须使用不同的文件
+cursor: ./consumer-cursor.txt
+
+# 实例名称, 不填会自动生成; 同一台电脑运行多个 consumer 时, 每个实例必须使用不同的名称
+# owner-id: my-computer
+
+# 每隔多少秒检查一次新消息, 默认 30
+interval: 30
+
+# 每次最多读取多少条消息, 默认 50, 可填 1~500
+batch-size: 50
+
+# 每条消息的处理租约时长, 单位秒, 默认 60, 可填 5~3600
+lease-seconds: 60
+
+# 设为 true 时不启动 cloudflared 隧道, 只按 interval 定时检查新消息; 默认 false
+# 没有安装 cloudflared 时请设为 true
+no-tunnel: false
+
+# 本地接收通知的端口, 默认 0 表示自动选择; 一般不需要修改
+tunnel-port: 0
+
+# cloudflared 可执行文件的路径; 不填则使用系统 PATH 中的 cloudflared
+# cloudflared: /usr/local/bin/cloudflared
+
+# 要加载的功能插件, 每个实例至少一个; 路径相对于运行命令时所在的目录
+# 配置后, 命令行上的 --plugin 会覆盖这里的列表
+plugin:
+  - ./packages/consumer-example

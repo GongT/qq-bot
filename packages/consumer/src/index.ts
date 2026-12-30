@@ -1,16 +1,17 @@
 import { app, argv, logger, makeApplication, type IArgsReaderApi } from '@idlebox/cli';
 import { registerGlobalLifecycle } from '@idlebox/common';
 import { setExitCodeIfNot, shutdown } from '@idlebox/node';
-import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { hostname } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import process from 'node:process';
-import { Daemon, type IDaemonOptions } from './daemon.js';
+import { EMPTY_CONFIG, readConfigFile } from './config.js';
+import { Daemon } from './daemon.js';
+import { readOptions, resolvePlugins } from './options.js';
 import { Plugin } from './plugin.js';
 
 const ARGUMENTS: Record<string, { readonly flag: boolean; readonly description: string }> = {
+	'--config': { flag: false, description: '配置文件路径(YAML 或 JSON)，命令行参数优先级最高' },
 	'--no-tunnel': { flag: true, description: '不使用隧道(cloudflared)，仅轮询' },
 	'--interval': { flag: false, description: '轮询间隔，单位秒' },
 	'--plugin': { flag: false, description: '加载客户端实现（至少一个）' },
@@ -27,6 +28,12 @@ const ARGUMENTS: Record<string, { readonly flag: boolean; readonly description: 
 	'--tunnel-port': { flag: false, description: '本地通知服务监听端口，0 表示随机' },
 	'--cloudflared': { flag: false, description: 'cloudflared 可执行文件路径' },
 };
+
+const CONFIG_KEYS = new Set(
+	Object.keys(ARGUMENTS)
+		.map((name) => name.slice(2))
+		.filter((name) => name !== 'config'),
+);
 
 makeApplication({
 	name: 'consumer',
@@ -55,11 +62,11 @@ if (app.showHelp) {
 }
 
 async function main(args: IArgsReaderApi) {
-	const disableTunnel = args.flag(['--no-tunnel']) > 0;
-	const plugins = args.multiple(['--plugin']);
-	const intervalSeconds = parseNumber(args.single(['--interval']), 30, '轮询间隔');
-	const options = readOptions(args, disableTunnel, intervalSeconds);
-	logger.debug`consumer: 配置 workerUrl=${options.workerUrl} interval=${intervalSeconds} plugins=${plugins}`;
+	const configPath = args.single(['--config']);
+	const config = configPath ? await readConfigFile(configPath, CONFIG_KEYS) : EMPTY_CONFIG;
+	const plugins = resolvePlugins(args, config);
+	const options = readOptions(args, config);
+	logger.debug`consumer: 配置文件 ${config.file || '(无)'} workerUrl=${options.workerUrl} interval=${options.intervalMs} plugins=${plugins}`;
 
 	for (const p of plugins) {
 		pluginRegistry.push(await loadPlugin(p));
@@ -73,47 +80,6 @@ async function main(args: IArgsReaderApi) {
 	}
 	await daemon.start();
 	setExitCodeIfNot(0);
-}
-
-function readOptions(args: IArgsReaderApi, disableTunnel: boolean, intervalSeconds: number): IDaemonOptions {
-	const env = process.env;
-	const ownerId = args.single(['--owner-id']) ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
-	const batchSize = parseNumber(args.single(['--batch-size']), 50, '批量大小', 1, 500);
-	const leaseSeconds = parseNumber(args.single(['--lease-seconds']), 60, '租约时长', 5, 3600);
-	const tunnelPort = parseNumber(args.single(['--tunnel-port']), 0, '通知端口', 0, 65535);
-	return {
-		workerUrl: requireValue(args.single(['--worker-url']) ?? env.WORKER_URL, '--worker-url / WORKER_URL'),
-		psk: requireValue(args.single(['--psk']) ?? env.WORKER_PSK, '--psk / WORKER_PSK'),
-		accountId: requireValue(args.single(['--d1-account-id']) ?? env.CLOUDFLARE_ACCOUNT_ID, '--d1-account-id / CLOUDFLARE_ACCOUNT_ID'),
-		databaseId: requireValue(args.single(['--d1-database-id']) ?? env.CLOUDFLARE_DATABASE_ID, '--d1-database-id / CLOUDFLARE_DATABASE_ID'),
-		apiToken: requireValue(args.single(['--cf-api-token']) ?? env.CLOUDFLARE_API_TOKEN, '--cf-api-token / CLOUDFLARE_API_TOKEN'),
-		proxyUrl: args.single(['--proxy']) ?? env.QQ_BOT_PROXY,
-		cursorPath: resolve(args.single(['--cursor']) ?? './consumer-cursor.txt'),
-		ownerId,
-		intervalMs: intervalSeconds * 1000,
-		batchSize,
-		leaseTtlMs: leaseSeconds * 1000,
-		tunnelEnabled: !disableTunnel,
-		tunnelPort,
-		cloudflaredPath: args.single(['--cloudflared']),
-	};
-}
-
-function requireValue(value: string | undefined, name: string): string {
-	if (!value) {
-		logger.error`consumer: 缺少配置 ${name}`;
-		shutdown(1);
-	}
-	return value;
-}
-
-function parseNumber(raw: string | undefined, fallback: number, label: string, min = 0, max = Number.MAX_SAFE_INTEGER): number {
-	if (!raw) return fallback;
-	const parsed = Number.parseInt(raw, 10);
-	if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
-		throw new TypeError(`${label}必须是 ${min}~${max} 的整数`);
-	}
-	return parsed;
 }
 
 async function loadPlugin(name: string): Promise<Plugin> {

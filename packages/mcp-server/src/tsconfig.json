@@ -1,0 +1,12 @@
+{
+	"extends": "../node_modules/@build-script/baseline-rig/package/tsconfig.json",
+	"compilerOptions": {
+		"rootDir": "./",
+		"outDir": "../lib",
+		"typeRoots": ["../node_modules/@types", "../node_modules"],
+		"lib": ["esnext", "dom"],
+		"skipLibCheck": true,
+		"types": ["node"],
+		"tsBuildInfoFile": "../lib/src.tsbuildinfo",
+	},
+}

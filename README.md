@@ -1,37 +1,203 @@
 # QQ 通知机器人
 
-基于 Cloudflare Workers 的个人 QQ 通知机器人。Worker 接收 QQ Webhook 事件并盲写入 D1，多个本地 consumer 直接读取 D1、通过租约锁竞争处理，并各自维护游标；消息发送与代传媒体统一通过 Worker 的 HTTP 接口完成。
+一个运行在 Cloudflare 上的 QQ 机器人：云端负责接收 QQ 发来的消息，并保存到数据库；你自己的电脑上运行一个小程序（consumer），把收到的消息显示出来，或者执行你想要的处理。也可以让机器人主动往群或好友发送文字、Markdown 和图片等消息。
 
-## 目录
+整个安装过程分为三部分：准备运行环境、把云端程序部署到 Cloudflare、在电脑上启动本地程序。按下面的步骤一步步做即可。
 
-- `packages/qq-bot-sdk`：QQ API SDK，包含 access_token 管理、Ed25519 Webhook 校验/挑战、消息与富媒体接口
-- `packages/worker`：Cloudflare Worker，负责 Webhook、D1 事件队列、通知发布、媒体代传、HTTP 发送接口和 WebUI
-- `packages/context`：插件公共类型与 `IPluginContext` 接口
-- `packages/consumer`：consumer 框架，负责 D1 轮询、租约、游标文件、cloudflared 通知接收
-- `packages/consumer-example`：事件显示示例插件
+## 准备事项
 
-## Worker 部署
+开始之前，请准备好：
 
-1. 复制 `.env.vars.example` 为 `.env.vars`，填写：
-   - `QQ_APP_ID`、`QQ_SECRET`：QQ 开放平台机器人配置
-   - `QQ_BOT_SECRET`：Webhook 回调签名密钥，留空时回退到 `QQ_SECRET`
-   - `HTTP_PSK`：发送消息 HTTP 接口的预共享密钥
-   - `CF_DOMAIN`：Worker 自定义域名
-   - 可选 `WEB_UI_ENABLED=true`、`WEB_UI_AUTH=username:password`
-2. 部署：`pnpm --dir packages/worker run deploy`（使用 `cf`，不使用 wrangler）
-3. `cloudflare.config.ts` 自动声明 D1 binding `EVENTS_DB`（数据库名 `qq-bot-events`）、R2 binding `MEDIA_BUCKET`（桶名 `qq-bot-media`）与每小时一次的清理定时器；首次部署时由 `cf --provision` 自动创建资源
-4. 在 QQ 开放平台手动配置 Webhook 地址：`https://<CF_DOMAIN>/webhook`
+- 一台能上网的电脑（Windows 10/11、macOS 或常见的 Linux 都可以）
+- 一个 [Cloudflare](https://dash.cloudflare.com/) 账号（可以免费注册）
+- 一个 QQ 机器人，在 [QQ 开放平台](https://q.qq.com/) 创建，记下 AppID 和 AppSecret
+- 一个已经接入 Cloudflare 的域名，用来给机器人分配访问地址
 
-Worker 首次收到请求时会自动执行 `CREATE TABLE IF NOT EXISTS` 初始化 D1 schema。
+下文所有命令都在“终端”里输入：
 
-### Webhook 与特殊指令
+- Windows：按 `Win` 键，搜索“PowerShell”并打开
+- macOS：打开“终端”
+- Linux：打开任意终端
 
-- 只接受带合法 `X-Signature-Ed25519` / `X-Signature-Timestamp` 的 POST 请求
-- `op=13` 返回签名挑战；`op=0` 事件盲写入 `events` 后通知 consumer
-- 消息内容为 `/ping` 时直接回复 `pong!`，为 `/id` 时回复用户 openid，这两类消息不进入事件队列
-- 事件与租约保留 1 天，代传媒体保留 1 天，均由每小时定时任务清理
+## 第一步：安装运行环境
 
-### HTTP 接口
+1. 打开 [Node.js 官网](https://nodejs.org/)，下载并安装 Node.js 26（一路点“下一步”即可）
+2. 重新打开一个终端窗口，确认安装成功：
+
+   ```bash
+   node -v
+   ```
+
+   显示的版本号应以 `v26` 开头。
+3. 安装 pnpm（项目使用的软件包管理器）：
+
+   ```bash
+   npm install -g pnpm@12
+   ```
+
+   之后执行 `pnpm -v`，显示的版本号应以 `12` 开头。
+
+## 第二步：获取项目文件
+
+从项目发布页下载 ZIP 压缩包并解压，或者用 Git 下载：
+
+```bash
+git clone <项目仓库地址> qq-bot
+```
+
+打开终端，进入解压后或下载好的项目文件夹（里面有 `README.md` 和 `packages` 文件夹），然后安装项目依赖：
+
+```bash
+pnpm install
+```
+
+第一次执行可能需要几分钟，请耐心等待。
+
+## 第三步：登录 Cloudflare
+
+在项目文件夹里执行：
+
+```bash
+pnpm --dir packages/worker exec cf auth login
+```
+
+浏览器会自动打开 Cloudflare 登录页面，登录后点击允许即可。如果浏览器没有自动打开，复制终端里显示的网址到浏览器打开。
+
+## 第四步：填写云端配置
+
+1. 在项目文件夹里复制一份环境变量模板：
+   - Windows（PowerShell）：`copy .env.vars.example .env.vars`
+   - macOS / Linux：`cp .env.vars.example .env.vars`
+2. 用记事本或任意文本编辑器打开 `.env.vars`，按下面的说明填写后保存（`#` 开头的是说明，不用改）：
+
+| 名称 | 是否必填 | 填写内容 |
+| --- | --- | --- |
+| `QQ_APP_ID` | 必填 | QQ 机器人的 AppID，在 QQ 开放平台查看 |
+| `QQ_SECRET` | 必填 | QQ 机器人的 AppSecret，在 QQ 开放平台查看 |
+| `CF_DOMAIN` | 必填 | 机器人使用的域名，例如 `qq.example.com`，该域名需已接入 Cloudflare |
+| `HTTP_PSK` | 必填 | 自己设定的一串密码，本地程序和云端接口都用它验证身份；请填 32 位以上的随机字符，并记下来，第五步还要用到 |
+| `QQ_BOT_SECRET` | 选填 | QQ 平台的 Webhook 签名密钥；不填时自动使用 `QQ_SECRET` |
+| `WEB_UI_ENABLED` | 选填 | 填 `true` 开启网页管理界面，默认不开启 |
+| `WEB_UI_AUTH` | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码` |
+| `CLOUDFLARE_API_TOKEN` | 选填 | 已经执行过第三步登录时可以不填；也可以填入有部署权限的 Cloudflare API Token |
+
+## 第五步：部署云端程序
+
+在项目文件夹里执行：
+
+```bash
+pnpm --dir packages/worker run deploy
+```
+
+第一次部署会自动创建所需的 Cloudflare 数据库和存储空间，可能需要几分钟。看到部署成功的提示后，在浏览器打开：
+
+```
+https://你的CF_DOMAIN/api/health
+```
+
+页面显示 `{"ok":true}` 就说明云端程序已经运行起来。
+
+## 第六步：在 QQ 开放平台设置消息推送地址
+
+登录 [QQ 开放平台](https://q.qq.com/)，进入你的机器人，把 Webhook（消息推送）地址设置为：
+
+```
+https://你的CF_DOMAIN/webhook
+```
+
+保存后，QQ 平台会立刻发来一条验证请求，云端程序会自动完成验证，不需要额外操作。
+
+## 第七步：启动自己电脑上的程序
+
+本地程序负责读取消息并执行处理逻辑。需要先准备一份配置文件。
+
+### 1. 获取 Cloudflare 的几项信息
+
+- **账户 ID**：登录 Cloudflare 控制台，在页面右侧（或网址中）可以找到账户 ID
+- **D1 数据库 ID**：在 Cloudflare 控制台进入“存储和数据库 → D1”，打开名为 `qq-bot-events` 的数据库，页面上的“数据库 ID”就是
+- **API Token**：在 Cloudflare 控制台进入“我的个人资料 → API 令牌 → 创建令牌”，选择自定义令牌，权限添加“账户 → D1 → 编辑”，创建后把生成的令牌复制下来
+
+### 2. 准备配置文件
+
+在项目文件夹里复制示例配置文件：
+
+```bash
+cp packages/consumer/config.example.yaml consumer-config.yaml
+```
+
+（Windows PowerShell 用 `copy packages\consumer\config.example.yaml consumer-config.yaml`）
+
+用文本编辑器打开 `consumer-config.yaml`，把下面的值换成你自己的：
+
+- `worker-url`：`https://你的CF_DOMAIN`
+- `psk`：第四步填写的 `HTTP_PSK`
+- `d1-account-id`：上一步获取的账户 ID
+- `d1-database-id`：上一步获取的数据库 ID
+- `cf-api-token`：上一步创建的 API Token
+
+文件中其他每一项都有中文说明，没有特殊需要保持默认即可。
+
+> 默认会通过 cloudflared 隧道接收新消息到达的通知。没有安装 cloudflared 的话，把 `no-tunnel` 改成 `true`，程序就会按 `interval`（默认 30 秒）定时检查新消息，不影响正常使用。想安装 cloudflared 可以从 [Cloudflare 官方页面](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 下载。
+
+### 3. 启动程序
+
+先构建一次本地程序：
+
+```bash
+pnpm --dir packages/consumer run build
+```
+
+然后启动：
+
+```bash
+node packages/consumer/lib/index.js --config ./consumer-config.yaml
+```
+
+首次启动后，你的 QQ 机器人收到的消息就会显示在终端里。保持终端窗口打开，程序就会一直运行；按 `Ctrl + C` 可以停止。
+
+也可以继续使用以前的命令行参数写法，例如：
+
+```bash
+node packages/consumer/lib/index.js \
+  --worker-url https://你的CF_DOMAIN \
+  --psk 你的HTTP_PSK \
+  --d1-account-id 你的账户ID \
+  --d1-database-id 你的数据库ID \
+  --cf-api-token 你的API_Token \
+  --plugin ./packages/consumer-example
+```
+
+命令行参数的优先级高于配置文件，环境变量的优先级也高于配置文件。完整优先级为：命令行参数 > 环境变量 > 配置文件 > 默认值。运行 `node packages/consumer/lib/index.js --help` 可以查看全部命令行参数。
+
+### 4. 同时运行多个实例
+
+同一个微信号或同一台电脑可以运行多个本地程序，但每个实例必须使用不同的 `owner-id` 和不同的 `cursor` 文件，否则它们会互相抢消息。
+
+## 使用网页管理界面（可选）
+
+在 `.env.vars` 中设置 `WEB_UI_ENABLED=true` 和 `WEB_UI_AUTH=用户名:密码`，然后重新执行 `pnpm --dir packages/worker run deploy`。之后在浏览器打开 `https://你的CF_DOMAIN/`，输入设置的用户名和密码，就可以发送消息、上传图片、查看和删除收到的消息。
+
+## 给 Agent 使用的 MCP 服务器（可选）
+
+项目额外提供了一个 MCP 服务器，可以让 Agent 通过参数指定的管理员名称发送消息。Agent 侧只暴露 `send_message(admin, message)`，不包含底层平台的字段或细节；管理员名称与投递目标的映射在服务端配置中维护。
+
+```bash
+pnpm --dir packages/mcp-server run build
+```
+
+配置文件和 MCP 客户端接入示例见 [packages/mcp-server/README.md](packages/mcp-server/README.md)。
+
+## 遇到问题怎么办
+
+- **提示“缺少配置”**：检查 `consumer-config.yaml` 中的必填项是否都已填写，或命令行参数是否拼写正确。
+- **提示找不到 cloudflared**：安装 cloudflared，或者在配置文件中把 `no-tunnel` 设为 `true`。
+- **QQ 平台设置 Webhook 时提示验证失败**：确认 `CF_DOMAIN` 填写正确、部署成功，并且 `https://你的CF_DOMAIN/api/health` 可以正常打开。
+- **消息没有显示出来**：确认本地程序仍在运行；使用 `no-tunnel: true` 时，新消息最多需要等待 `interval` 秒才会被读取。
+- **配置文件格式写错**：配置文件使用 YAML 格式，冒号后面要有一个空格，缩进要用空格而不能用 Tab；也可以把同样的内容保存成 `.json` 文件使用。
+
+## HTTP 接口说明
+
+以下接口供程序调用，普通使用不需要手动操作。
 
 认证方式仅支持：
 
@@ -66,43 +232,3 @@ Worker 首次收到请求时会自动执行 `CREATE TABLE IF NOT EXISTS` 初始�
 ```
 
 多媒体请求可传 `media.fileInfo`（QQ 已上传的 `file_info`）、`media.mediaId`、`media.uri`（`qqbot-media://<id>`）或 `media.url`。`media.url` 由 QQ 侧抓取，代传媒体由 Worker 上传到 QQ。
-
-### WebUI
-
-启用后访问 `https://<CF_DOMAIN>/`，支持发送文本/Markdown/媒体消息、上传图片、查看/筛选/分页/搜索/删除/重试事件。页面只调用上述 HTTP 接口。
-
-## Consumer
-
-Consumer 通过 Cloudflare D1 HTTP API 直接读取事件（绕过 Worker），使用 `leases` 表租约锁，每个实例用自己的游标文件记录处理进度，并在需要发送消息或读取媒体时调用 Worker 客户端。
-
-```bash
-pnpm --dir packages/consumer run build
-node packages/consumer/lib/index.js \
-  --worker-url https://qq.example.com \
-  --psk "$HTTP_PSK" \
-  --d1-account-id "$CLOUDFLARE_ACCOUNT_ID" \
-  --d1-database-id "$D1_DATABASE_ID" \
-  --cf-api-token "$CLOUDFLARE_API_TOKEN" \
-  --cursor ./consumer-cursor.txt \
-  --interval 30 \
-  --plugin ./packages/consumer-example
-```
-
-- 默认启动 `cloudflared tunnel --url http://127.0.0.1:<端口>`，把生成的 quick tunnel 地址注册到 Worker；收到“新消息到达”通知（不含事件内容）时立即触发轮询
-- `--no-tunnel` 可关闭隧道，仅定时轮询
-- `--proxy` 为发往 Cloudflare 的 D1 与 Worker 请求单独设置 HTTP 代理
-- `--batch-size`、`--lease-seconds`、`--owner-id`、`--cloudflared` 可按需调整
-- 每个 consumer 实例必须使用不同的 `--owner-id` 与游标文件
-
-## 开发与测试
-
-```bash
-pnpm run typecheck
-pnpm --dir packages/qq-bot-sdk run test
-pnpm --dir packages/worker run test
-pnpm --dir packages/consumer run test
-pnpm --dir packages/consumer-example run test
-pnpm --dir packages/worker run build
-```
-
-真实 QQ 消息收发与开放平台配置需要人工验证；自动化测试覆盖签名、凭证缓存、请求构造、Webhook 入库、通知发布、媒体生命周期、WebUI 交互、D1 租约与游标、并发竞争和 cloudflared 通知接收逻辑。
