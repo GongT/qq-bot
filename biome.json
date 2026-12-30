@@ -1,0 +1,17 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+	"root": true,
+	"extends": ["./node_modules/@build-script/baseline-rig/package/biome.template.json"],
+	"overrides": [
+		{
+			"includes": ["**/*.config.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noDefaultExport": "off"
+					}
+				}
+			}
+		}
+	]
+}

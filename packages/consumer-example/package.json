@@ -1,0 +1,31 @@
+{
+	"name": "consumer",
+	"version": "1.0.0",
+	"description": "显示所有消息，然后不进行任何处理",
+	"type": "module",
+	"scripts": {
+		"build": "vite build",
+		"watch": "vite",
+		"test": "vitest src",
+		"typecheck": "tsc -b src"
+	},
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./src/index.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"dependencies": {
+		"@idlebox/cli": "^0.1.1",
+		"@idlebox/common": "^1.6.5",
+		"@idlebox/node": "^1.5.6",
+		"context": "workspace:",
+		"execa": "^10.2.1"
+	},
+	"devDependencies": {
+		"vite": "^8.4.6",
+		"vite-plugin-checker": "^1.2.0"
+	}
+}

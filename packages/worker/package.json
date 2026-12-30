@@ -1,0 +1,32 @@
+{
+	"name": "worker",
+	"version": "1.0.0",
+	"description": "QQ机器人Cloudflare Worker",
+	"type": "module",
+	"scripts": {
+		"prebuild": "vite-node scripts/make-workers-types.ts",
+		"build": "vite build",
+		"watch": "vite",
+		"deploy": "cf deploy --secrets-file .env.vars",
+		"typecheck": "tsc -b src"
+	},
+	"exports": {
+		".": "./index.ts",
+		"./package.json": "./package.json"
+	},
+	"dependencies": {
+		"context": "workspace:",
+		"@gongt/qq-bot-sdk": "workspace:",
+		"@idlebox/common": "^1.6.5"
+	},
+	"devDependencies": {
+		"@build-script/baseline-rig": "^1.1.9",
+		"@cloudflare/vite-plugin": "^2.2.3",
+		"cf": "^1.4.0",
+		"execa": "^10.2.1",
+		"typescript": "^7.0.2",
+		"vite": "^8.4.6",
+		"vite-node": "^6.0.0",
+		"vite-plugin-checker": "^1.2.0"
+	}
+}

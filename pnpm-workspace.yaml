@@ -1,0 +1,9 @@
+packages:
+  - .
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+  workerd: true
+
+registry: https://registry.npmmirror.com

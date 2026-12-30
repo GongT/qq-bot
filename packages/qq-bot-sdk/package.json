@@ -1,0 +1,31 @@
+{
+	"name": "@gongt/qq-bot-sdk",
+	"version": "0.1.0",
+	"description": "QQ机器人SDK",
+	"type": "module",
+	"scripts": {
+		"build": "tsc -b src",
+		"watch": "tsc -b src --watch",
+		"test": "vitest src",
+		"typecheck": "tsc -b src"
+	},
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./src/index.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"dependencies": {
+		"@idlebox/common": "^1.6.5",
+		"@idlebox/logger": "^1.0.6"
+	},
+	"devDependencies": {
+		"@build-script/baseline-rig": "^1.1.9",
+		"@types/node": "^26.6.12",
+		"typescript": "^7.0.2",
+		"vite": "^8.4.6",
+		"vitest": "^5.1.2"
+	}
+}
