@@ -14,7 +14,6 @@ function makeContext(): { context: IPluginContext; handler: () => IEventHandler 
 		downloadMedia: vi.fn(),
 		uploadMedia: vi.fn(),
 		sendText: vi.fn(),
-		sendMarkdown: vi.fn(),
 		sendMedia: vi.fn(),
 	} as unknown as IPluginContext;
 	return { context, handler: () => registered! };

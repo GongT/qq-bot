@@ -2,6 +2,9 @@ import { QQBotTokenError } from './errors.js';
 
 export type FetchLike = (input: Parameters<typeof fetch>[0] | URL, init?: RequestInit) => Promise<Response>;
 
+/** 以 globalThis 为调用者调用 fetch，兼容 Workers 的 this 检查 */
+export const defaultFetch: FetchLike = (input, init) => globalThis.fetch(input as never, init);
+
 export interface IAccessTokenManagerOptions {
 	readonly appId: string;
 	readonly clientSecret: string;
@@ -30,7 +33,7 @@ export class AccessTokenManager {
 	private readonly refreshAheadMs: number;
 
 	constructor(private readonly options: IAccessTokenManagerOptions) {
-		this.fetchImpl = options.fetch ?? fetch;
+		this.fetchImpl = options.fetch ?? defaultFetch;
 		this.now = options.now ?? Date.now;
 		this.tokenUrl = options.tokenUrl ?? DEFAULT_TOKEN_URL;
 		this.refreshAheadMs = options.refreshAheadMs ?? DEFAULT_REFRESH_AHEAD_MS;

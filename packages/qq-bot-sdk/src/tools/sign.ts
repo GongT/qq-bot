@@ -2,23 +2,27 @@ import { createPrivateKey, createPublicKey, type KeyObject, sign as signBytes, v
 
 // PKCS#8 头部，后接 32 字节 Ed25519 种子
 const PKCS8_ED25519_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
-const HEX_SEED = /^[0-9a-f]{64}$/i;
+const SEED_SIZE = 32;
 
 /**
  * QQ 开放平台 Webhook 使用的 Ed25519 签名工具
  *
- * BotSecret 作为 32 字节种子，签名内容为 "时间戳 + 载荷" 的 UTF-8 字节
+ * BotSecret 按 QQ 官方算法补齐到 32 字节作为 Ed25519 种子，签名内容为 "时间戳 + 载荷" 的 UTF-8 字节
  */
 export class QQBotSignature {
 	public readonly publicKey: KeyObject;
 	private readonly privateKey: KeyObject;
 
-	constructor(seedHex: string) {
-		if (!HEX_SEED.test(seedHex)) {
-			throw new Error('QQ BotSecret 必须是 32 字节(64 位十六进制)字符串');
+	constructor(secret: string) {
+		const base = Buffer.from(secret, 'utf8');
+		if (base.length === 0) throw new Error('QQ BotSecret 不能为空');
+		let seed = base;
+		while (seed.length < SEED_SIZE) {
+			seed = Buffer.concat([seed, seed]);
 		}
+		seed = seed.subarray(0, SEED_SIZE);
 		this.privateKey = createPrivateKey({
-			key: Buffer.concat([PKCS8_ED25519_PREFIX, Buffer.from(seedHex, 'hex')]),
+			key: Buffer.concat([PKCS8_ED25519_PREFIX, seed]),
 			format: 'der',
 			type: 'pkcs8',
 		});

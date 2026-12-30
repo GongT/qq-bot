@@ -14,7 +14,7 @@ function jsonRequest(url: string, method = 'GET', body?: unknown, headers: Recor
 	});
 }
 
-function webhookRequest(body: unknown, secret: string, timestamp = '1720000000'): Request {
+function webhookRequest(body: unknown, secret: string, timestamp = '1720000000', extraHeaders: Record<string, string> = {}): Request {
 	const text = JSON.stringify(body);
 	const signature = new QQBotSignature(secret);
 	return new Request('https://bot.example.com/webhook', {
@@ -23,6 +23,7 @@ function webhookRequest(body: unknown, secret: string, timestamp = '1720000000')
 			'x-signature-ed25519': signature.sign(timestamp, text),
 			'x-signature-timestamp': timestamp,
 			'content-type': 'application/json',
+			...extraHeaders,
 		},
 		body: text,
 	});
@@ -64,6 +65,27 @@ describe('Worker 认证与页面', () => {
 			createTestContext(),
 		);
 		expect(response.status).toBe(404);
+	});
+});
+
+describe('Worker 签名验证接口', () => {
+	it('调用 SDK 验签并返回有效与无效结果', async () => {
+		const env = createTestEnv();
+		const ctx = createTestContext();
+		const timestamp = '1725442341';
+		const body = '{"op":0,"t":"C2C_MESSAGE_CREATE","d":{"id":"x"}}';
+		const signature = new QQBotSignature(env.QQ_BOT_SECRET!).sign(timestamp, body);
+
+		const valid = await handleFetch(jsonRequest('https://bot.example.com/api/webhook/verify', 'POST', { signature, timestamp, body }), env, ctx);
+		expect(valid.status).toBe(200);
+		expect(await valid.json()).toEqual({ ok: true, valid: true });
+
+		const invalid = await handleFetch(jsonRequest('https://bot.example.com/api/webhook/verify', 'POST', { signature, timestamp, body: `${body} ` }), env, ctx);
+		expect(invalid.status).toBe(200);
+		expect(await invalid.json()).toEqual({ ok: true, valid: false });
+
+		const missing = await handleFetch(jsonRequest('https://bot.example.com/api/webhook/verify', 'POST', {}), env, ctx);
+		expect(missing.status).toBe(400);
 	});
 });
 
@@ -109,21 +131,78 @@ describe('Worker Webhook', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('拒绝错误签名并响应挑战', async () => {
+	it('拒绝事件错误签名并响应平台验证挑战', async () => {
 		const bad = new Request('https://bot.example.com/webhook', {
 			method: 'POST',
 			headers: { 'x-signature-ed25519': '00'.repeat(64), 'x-signature-timestamp': '1' },
-			body: '{}',
+			body: '{"op":0,"t":"C2C_MESSAGE_CREATE","d":{}}',
 		});
 		expect((await handleFetch(bad, env, ctx)).status).toBe(401);
 
 		const challenge = { op: 13, d: { plain_token: 'token', event_ts: '1720000001' } };
-		const response = await handleFetch(webhookRequest(challenge, env.QQ_BOT_SECRET!), env, ctx);
+		const signed = webhookRequest(challenge, env.QQ_BOT_SECRET!, '1720000001', {
+			'user-agent': 'QQBot-Callback',
+			'x-bot-appid': '11111111',
+		});
+		const response = await handleFetch(signed, env, ctx);
 		expect(response.status).toBe(200);
 		const result = await response.json();
 		expect(result.plain_token).toBe('token');
 		const signer = new QQBotSignature(env.QQ_BOT_SECRET!);
 		expect(result.signature).toBe(signer.sign('1720000001', 'token'));
+	});
+
+	it('记录握手请求参数与结果，且不依赖 HTTP_PSK', async () => {
+		const secret = 'DG5g3B4j9X2KOErG';
+		const envWithoutPsk = createTestEnv({ HTTP_PSK: undefined, QQ_SECRET: secret, QQ_BOT_SECRET: secret });
+		const challenge = { op: 13, d: { plain_token: 'Arq0D5A61EgUu4OxUvOp', event_ts: '1725442341' } };
+		const request = webhookRequest(challenge, secret, '1725442341', {
+			'user-agent': 'QQBot-Callback',
+			'x-bot-appid': '11111111',
+		});
+		const response = await handleFetch(request, envWithoutPsk, createTestContext());
+		expect(response.status).toBe(200);
+		const result = await response.json();
+		expect(result.plain_token).toBe('Arq0D5A61EgUu4OxUvOp');
+		expect(result.signature).toBe(
+			'87befc99c42c651b3aac0278e71ada338433ae26fcb24307bdc5ad38c1adc2d01bcfcadc0842edac85e85205028a1132afe09280305f13aa6909ffc2d652c706',
+		);
+
+		const rows = await envWithoutPsk.EVENTS_DB.prepare('SELECT * FROM webhook_handshakes ORDER BY id DESC').all();
+		expect(rows.results).toHaveLength(1);
+		const row = rows.results[0];
+		expect(row.outcome).toBe('challenge_ok');
+		expect(row.response_status).toBe(200);
+		expect(row.op).toBe(13);
+		expect(row.plain_token).toBe('Arq0D5A61EgUu4OxUvOp');
+		expect(row.event_ts).toBe('1725442341');
+		expect(row.signature).toBe(request.headers.get('x-signature-ed25519'));
+		expect(row.signature_timestamp).toBe('1725442341');
+		expect(row.user_agent).toBe('QQBot-Callback');
+		expect(row.bot_appid).toBe('11111111');
+		expect(row.request_body).toContain('Arq0D5A61EgUu4OxUvOp');
+		expect(JSON.parse(row.response_body)).toMatchObject({ plain_token: 'Arq0D5A61EgUu4OxUvOp' });
+	});
+
+	it('通过接口返回握手记录和失败原因', async () => {
+		const bad = new Request('https://bot.example.com/webhook', {
+			method: 'POST',
+			headers: { 'x-signature-ed25519': '00'.repeat(64), 'x-signature-timestamp': '1' },
+			body: '{"op":0,"t":"C2C_MESSAGE_CREATE","d":{"id":"bad"}}',
+		});
+		expect((await handleFetch(bad, env, ctx)).status).toBe(401);
+
+		const challenge = { op: 13, d: { plain_token: 'token', event_ts: '1720000001' } };
+		expect((await handleFetch(webhookRequest(challenge, env.QQ_BOT_SECRET!), env, ctx)).status).toBe(200);
+
+		const listed = await handleFetch(jsonRequest('https://bot.example.com/api/webhook-handshakes?page=1&limit=10'), env, ctx);
+		expect(listed.status).toBe(200);
+		const data = await listed.json();
+		expect(data.total).toBe(2);
+		expect(data.items[0].outcome).toBe('challenge_ok');
+		expect(data.items[0].plain_token).toBe('token');
+		expect(data.items[1].outcome).toBe('signature_failed');
+		expect(data.items[1].reason).toBe('签名校验失败');
 	});
 
 	it('普通消息盲写入 events 并发布不含事件内容的通知', async () => {
@@ -226,7 +305,11 @@ describe('Worker 消息发送与代传媒体', () => {
 
 		const form = new FormData();
 		form.append('file', new File(['png-bytes'], 'a.png', { type: 'image/png' }));
-		const upload = await handleFetch(new Request('https://bot.example.com/api/media', { method: 'POST', headers: { authorization: 'Bearer test-psk' }, body: form }), env, ctx);
+		const upload = await handleFetch(
+			new Request('https://bot.example.com/api/media', { method: 'POST', headers: { authorization: 'Bearer test-psk' }, body: form }),
+			env,
+			ctx,
+		);
 		expect(upload.status).toBe(201);
 		const uploadJson = await upload.json();
 		const info = uploadJson.data;
@@ -239,7 +322,7 @@ describe('Worker 消息发送与代传媒体', () => {
 		expect(await download.text()).toBe('png-bytes');
 
 		const calls: Array<{ url: string; body: unknown }> = [];
-		let uploads = 0;
+		const uploads = 0;
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -274,14 +357,18 @@ describe('Worker 消息发送与代传媒体', () => {
 
 		const form = new FormData();
 		form.append('file', new File(['png-bytes'], 'a.png', { type: 'image/png' }));
-		const upload = await handleFetch(new Request('https://bot.example.com/api/media', { method: 'POST', headers: { authorization: 'Bearer test-psk' }, body: form }), env, createTestContext());
+		const upload = await handleFetch(
+			new Request('https://bot.example.com/api/media', { method: 'POST', headers: { authorization: 'Bearer test-psk' }, body: form }),
+			env,
+			createTestContext(),
+		);
 		const info = (await upload.json()).data;
 		await env.EVENTS_DB.prepare('UPDATE media SET expires_at = 0 WHERE id = ?').bind(info.id).run();
 
 		await handleScheduled(env);
 		const events = await env.EVENTS_DB.prepare('SELECT * FROM events').all();
 		expect(events.results).toHaveLength(1);
-		expect(env.__bucket.objects.size).toBe(0);
+		expect(env.__kv.store.size).toBe(0);
 		const media = await env.EVENTS_DB.prepare('SELECT * FROM media').all();
 		expect(media.results).toHaveLength(0);
 	});

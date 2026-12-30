@@ -8,7 +8,7 @@ export interface IWorkerEnv {
 	readonly WEB_UI_ENABLED?: string;
 	readonly WEB_UI_AUTH?: string;
 	readonly EVENTS_DB: D1Database;
-	readonly MEDIA_BUCKET: R2Bucket;
+	readonly MEDIA_KV: KVNamespace;
 }
 
 export interface IWorkerExecutionContext {
@@ -33,3 +33,5 @@ export const MEDIA_TTL_MS = 24 * 60 * 60 * 1000;
 export const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
 /** consumer 通知地址的有效期 */
 export const CONSUMER_TTL_MS = 10 * 60 * 1000;
+/** Webhook 握手记录的保留时长 */
+export const HANDSHAKE_TTL_MS = 7 * 24 * 60 * 60 * 1000;

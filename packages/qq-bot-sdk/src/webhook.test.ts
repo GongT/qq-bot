@@ -31,9 +31,23 @@ describe('QQBotWebhook', () => {
 		});
 	});
 
-	it('拒绝错误签名', async () => {
+	it('op13 验证请求缺少签名头时拒绝', async () => {
 		const webhook = new QQBotWebhook({ secret: SEED });
-		const response = await webhook.handleRequest(makeRequest('{"op":13}', '1', '00'.repeat(64)));
+		const payload = { op: 13, d: { plain_token: 'token-1', event_ts: '1720000000' } };
+		const response = await webhook.handleRequest(
+			new Request('https://example.com/webhook', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'user-agent': 'QQBot-Callback', 'x-bot-appid': '11111111' },
+				body: JSON.stringify(payload),
+			}),
+		);
+		expect(response.status).toBe(401);
+	});
+
+	it('事件推送(会带签名)拒绝错误签名', async () => {
+		const webhook = new QQBotWebhook({ secret: SEED });
+		const body = JSON.stringify({ op: 0, t: 'C2C_MESSAGE_CREATE', d: { id: 'event-1' } });
+		const response = await webhook.handleRequest(makeRequest(body, '1', '00'.repeat(64)));
 		expect(response.status).toBe(401);
 	});
 

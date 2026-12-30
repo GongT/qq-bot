@@ -6,8 +6,10 @@ export interface INotifyPayload {
 	readonly notify: true;
 }
 
+const defaultFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
+
 /** 向所有活跃 consumer 发送“新消息到达”通知，不携带任何事件内容 */
-export async function notifyConsumers(env: IWorkerEnv, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function notifyConsumers(env: IWorkerEnv, now = Date.now(), fetchImpl: typeof fetch = defaultFetch): Promise<void> {
 	await ensureSchema(env.EVENTS_DB);
 	const consumers = await listActiveConsumers(env.EVENTS_DB, now - CONSUMER_TTL_MS);
 	if (consumers.length === 0) return;

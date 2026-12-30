@@ -1,59 +1,18 @@
 # QQ 通知机器人
 
-一个运行在 Cloudflare 上的 QQ 机器人：云端负责接收 QQ 发来的消息，并保存到数据库；你自己的电脑上运行一个小程序（consumer），把收到的消息显示出来，或者执行你想要的处理。也可以让机器人主动往群或好友发送文字、Markdown 和图片等消息。
+一个运行在 Cloudflare 上的 QQ 机器人：云端负责接收 QQ 发来的消息，并保存到数据库；你自己的电脑上运行一个小程序（consumer），把收到的消息显示出来，或者执行你想要的处理。也可以让机器人主动往群或好友发送文字、图片等消息。
 
 整个安装过程分为三部分：准备运行环境、把云端程序部署到 Cloudflare、在电脑上启动本地程序。按下面的步骤一步步做即可。
 
-## 准备事项
+## 1. 准备事项
 
-开始之前，请准备好：
-
-- 一台能上网的电脑（Windows 10/11、macOS 或常见的 Linux 都可以）
 - 一个 [Cloudflare](https://dash.cloudflare.com/) 账号（可以免费注册）
 - 一个 QQ 机器人，在 [QQ 开放平台](https://q.qq.com/) 创建，记下 AppID 和 AppSecret
-- 一个已经接入 Cloudflare 的域名，用来给机器人分配访问地址
+- （可选）一个已经接入 Cloudflare 的域名，用来给机器人分配访问地址
 
-下文所有命令都在“终端”里输入：
+## 2. 登录 Cloudflare
 
-- Windows：按 `Win` 键，搜索“PowerShell”并打开
-- macOS：打开“终端”
-- Linux：打开任意终端
-
-## 第一步：安装运行环境
-
-1. 打开 [Node.js 官网](https://nodejs.org/)，下载并安装 Node.js 26（一路点“下一步”即可）
-2. 重新打开一个终端窗口，确认安装成功：
-
-   ```bash
-   node -v
-   ```
-
-   显示的版本号应以 `v26` 开头。
-3. 安装 pnpm（项目使用的软件包管理器）：
-
-   ```bash
-   npm install -g pnpm@12
-   ```
-
-   之后执行 `pnpm -v`，显示的版本号应以 `12` 开头。
-
-## 第二步：获取项目文件
-
-从项目发布页下载 ZIP 压缩包并解压，或者用 Git 下载：
-
-```bash
-git clone <项目仓库地址> qq-bot
-```
-
-打开终端，进入解压后或下载好的项目文件夹（里面有 `README.md` 和 `packages` 文件夹），然后安装项目依赖：
-
-```bash
-pnpm install
-```
-
-第一次执行可能需要几分钟，请耐心等待。
-
-## 第三步：登录 Cloudflare
+也可以跳过此步骤，直接使用Token登录
 
 在项目文件夹里执行：
 
@@ -61,27 +20,23 @@ pnpm install
 pnpm --dir packages/worker exec cf auth login
 ```
 
-浏览器会自动打开 Cloudflare 登录页面，登录后点击允许即可。如果浏览器没有自动打开，复制终端里显示的网址到浏览器打开。
+## 3. 填写云端配置
 
-## 第四步：填写云端配置
+1. 复制一份环境变量模板 `cp .env.vars.example .env.vars`
+2. 编辑 `.env.vars`
 
-1. 在项目文件夹里复制一份环境变量模板：
-   - Windows（PowerShell）：`copy .env.vars.example .env.vars`
-   - macOS / Linux：`cp .env.vars.example .env.vars`
-2. 用记事本或任意文本编辑器打开 `.env.vars`，按下面的说明填写后保存（`#` 开头的是说明，不用改）：
+| 名称                   | 必填               | 说明                                                                                                                         |
+| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `QQ_APP_ID`            | *                  | QQ 机器人的 AppID，在 QQ 开放平台查看                                                                                        |
+| `QQ_SECRET`            | *                  | QQ 机器人的 AppSecret，在 QQ 开放平台查看                                                                                    |
+| `CF_DOMAIN`    |                    | 机器人使用的域名，形式如 `qq.example.com`                                                                                    |
+| `HTTP_PSK`             | *                  | 发送消息用的口令                                                                                                             |
+| `WEB_UI_ENABLED`       |                    | 填 `true` 开启网页管理界面，默认不开启                                                                                       |
+| `WEB_UI_AUTH`          | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码`                                                                           |
+| `QQ_BOT_SECRET`        |                    | QQ 平台的 Webhook 签名密钥；一般不需要                                                                                       |
+| `CLOUDFLARE_API_TOKEN` |                    | 可以填入有部署权限的 Cloudflare API Token                                                                                    |
 
-| 名称 | 是否必填 | 填写内容 |
-| --- | --- | --- |
-| `QQ_APP_ID` | 必填 | QQ 机器人的 AppID，在 QQ 开放平台查看 |
-| `QQ_SECRET` | 必填 | QQ 机器人的 AppSecret，在 QQ 开放平台查看 |
-| `CF_DOMAIN` | 必填 | 机器人使用的域名，例如 `qq.example.com`，该域名需已接入 Cloudflare |
-| `HTTP_PSK` | 必填 | 自己设定的一串密码，本地程序和云端接口都用它验证身份；请填 32 位以上的随机字符，并记下来，第五步还要用到 |
-| `QQ_BOT_SECRET` | 选填 | QQ 平台的 Webhook 签名密钥；不填时自动使用 `QQ_SECRET` |
-| `WEB_UI_ENABLED` | 选填 | 填 `true` 开启网页管理界面，默认不开启 |
-| `WEB_UI_AUTH` | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码` |
-| `CLOUDFLARE_API_TOKEN` | 选填 | 已经执行过第三步登录时可以不填；也可以填入有部署权限的 Cloudflare API Token |
-
-## 第五步：部署云端程序
+## 4. 部署云端程序
 
 在项目文件夹里执行：
 
@@ -89,15 +44,10 @@ pnpm --dir packages/worker exec cf auth login
 pnpm --dir packages/worker run deploy
 ```
 
-第一次部署会自动创建所需的 Cloudflare 数据库和存储空间，可能需要几分钟。看到部署成功的提示后，在浏览器打开：
+首次部署会自动创建所需的 Cloudflare 数据库、 KV 命名空间。
 
-```
-https://你的CF_DOMAIN/api/health
-```
 
-页面显示 `{"ok":true}` 就说明云端程序已经运行起来。
-
-## 第六步：在 QQ 开放平台设置消息推送地址
+## 5. 在 QQ 开放平台设置消息推送地址
 
 登录 [QQ 开放平台](https://q.qq.com/)，进入你的机器人，把 Webhook（消息推送）地址设置为：
 
@@ -207,18 +157,18 @@ pnpm --dir packages/mcp-server run build
 
 所有接口强制 HTTPS。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| POST | `/api/send` | 发送文本/Markdown/多媒体消息到群或好友 |
-| POST | `/api/media` | 上传代传媒体（multipart 字段 `file`），返回 `url` 与 `qqbot-media://<id>` |
-| GET | `/media/<id>` | 通过暴露的 URL 下载代传媒体（无需 PSK，ID 随机） |
-| DELETE | `/api/media/<id>` | 删除代传媒体 |
-| GET | `/api/events` | 事件列表，支持 `page`、`limit`、`status`、`q` |
-| DELETE | `/api/events/<id>` | 删除事件 |
-| POST | `/api/events/<id>/retry` | 重置事件为待处理 |
-| POST | `/api/consumer` | 注册 consumer 通知地址 `{id, notifyUrl}` |
-| DELETE | `/api/consumer/<id>` | 注销 consumer |
-| GET | `/api/health` | 健康检查 |
+| 方法   | 路径                     | 说明                                                                      |
+| ------ | ------------------------ | ------------------------------------------------------------------------- |
+| POST   | `/api/send`              | 发送文本/多媒体消息到群或好友                                             |
+| POST   | `/api/media`             | 上传代传媒体（multipart 字段 `file`），返回 `url` 与 `qqbot-media://<id>` |
+| GET    | `/media/<id>`            | 通过暴露的 URL 下载代传媒体（无需 PSK，ID 随机）                          |
+| DELETE | `/api/media/<id>`        | 删除代传媒体                                                              |
+| GET    | `/api/events`            | 事件列表，支持 `page`、`limit`、`status`、`q`                             |
+| DELETE | `/api/events/<id>`       | 删除事件                                                                  |
+| POST   | `/api/events/<id>/retry` | 重置事件为待处理                                                          |
+| POST   | `/api/consumer`          | 注册 consumer 通知地址 `{id, notifyUrl}`                                  |
+| DELETE | `/api/consumer/<id>`     | 注销 consumer                                                             |
+| GET    | `/api/health`            | 健康检查                                                                  |
 
 发送请求示例：
 

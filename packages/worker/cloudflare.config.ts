@@ -8,18 +8,15 @@ const envBindings: Record<string, any> = {};
 for (const secret of SECRETS) {
 	envBindings[secret] = bindings.secret();
 }
-for (const secret of ['QQ_BOT_SECRET', 'HTTP_PSK'] as const) {
-	envBindings[secret] = bindings.secret();
-}
-
 for (const v of VARS) {
 	envBindings[v] = bindings.text(envs[v]);
 }
-envBindings.WEB_UI_ENABLED = bindings.text(process.env.WEB_UI_ENABLED ?? 'false');
-envBindings.WEB_UI_AUTH = bindings.text(process.env.WEB_UI_AUTH ?? '');
 
-envBindings.EVENTS_DB = bindings.d1({ name: 'qq-bot-events' });
-envBindings.MEDIA_BUCKET = bindings.r2({ name: 'qq-bot-media' });
+// 供 Worker 生成对外媒体 URL
+envBindings.CF_DOMAIN = bindings.text(envs.CF_DOMAIN);
+envBindings.EVENTS_DB = bindings.d1({ name: envs.CLOUDFLARE_EVENTS_DB || 'qq-bot-events' });
+
+envBindings.MEDIA_KV = bindings.kv({ id: envs.MEDIA_KV_ID });
 
 export default defineConfig({
 	worker: {

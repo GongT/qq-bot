@@ -1,4 +1,4 @@
-import type { IQQFileUploadResult, IQQMarkdown, IQQMessage, IQQMessageCommon, IQQTarget, IQQUploadMediaOptions, QQMediaFileKind } from './types.js';
+import type { IQQFileUploadResult, IQQMessage, IQQMessageCommon, IQQTarget, IQQUploadMediaOptions, QQMediaFileKind } from './types.js';
 
 const AUDIO_PREFIX = /^audio\//;
 const VIDEO_PREFIX = /^video\//;
@@ -42,10 +42,6 @@ export function messageTargetPath(target: IQQTarget, suffix: string): string {
 
 export function buildTextMessage(content: string, common: IQQMessageCommon = {}): IQQMessage {
 	return { ...common, content, msg_type: 0 };
-}
-
-export function buildMarkdownMessage(markdown: IQQMarkdown, common: IQQMessageCommon & { content?: string } = {}): IQQMessage {
-	return { ...common, msg_type: 2, markdown };
 }
 
 export function buildMediaMessage(fileInfo: string, common: IQQMessageCommon = {}): IQQMessage {

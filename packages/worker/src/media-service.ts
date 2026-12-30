@@ -59,7 +59,8 @@ export async function storeUploadedMedia(env: IWorkerEnv, data: Blob, filename: 
 		r2_key: `media/${id}`,
 	};
 
-	await env.MEDIA_BUCKET.put(row.r2_key, data, { httpMetadata: { contentType: type } });
+	const bytes = await data.arrayBuffer();
+	await env.MEDIA_KV.put(row.r2_key, bytes, { expirationTtl: Math.ceil(MEDIA_TTL_MS / 1000) });
 	await ensureSchema(env.EVENTS_DB);
 	await insertMedia(env.EVENTS_DB, row);
 	return toStoredMedia(env, row);
@@ -69,30 +70,30 @@ export async function readStoredMedia(
 	env: IWorkerEnv,
 	id: string,
 	now = Date.now(),
-): Promise<{ row: Awaited<ReturnType<typeof getMedia>>; object: R2ObjectBody | null }> {
+): Promise<{ row: Awaited<ReturnType<typeof getMedia>>; data: ArrayBuffer | null }> {
 	await ensureSchema(env.EVENTS_DB);
 	const row = await getMedia(env.EVENTS_DB, id);
-	if (!row || row.expires_at < now) return { row, object: null };
-	const object = await env.MEDIA_BUCKET.get(row.r2_key);
-	return { row, object };
+	if (!row || row.expires_at < now) return { row, data: null };
+	const data = await env.MEDIA_KV.get(row.r2_key, { type: 'arrayBuffer' });
+	return { row, data };
 }
 
 export async function removeMedia(env: IWorkerEnv, id: string): Promise<boolean> {
 	await ensureSchema(env.EVENTS_DB);
 	const row = await deleteMedia(env.EVENTS_DB, id);
 	if (!row) return false;
-	await env.MEDIA_BUCKET.delete(row.r2_key);
+	await env.MEDIA_KV.delete(row.r2_key);
 	return true;
 }
 
-/** 清理过期的代传媒体(R2 对象与 D1 记录) */
+/** 清理过期的代传媒体(KV 对象与 D1 记录) */
 export async function cleanupExpiredMedia(env: IWorkerEnv, now = Date.now()): Promise<number> {
 	await ensureSchema(env.EVENTS_DB);
 	const rows = await listExpiredMedia(env.EVENTS_DB, now);
 	let removed = 0;
 	for (const row of rows) {
 		try {
-			await env.MEDIA_BUCKET.delete(row.r2_key);
+			await env.MEDIA_KV.delete(row.r2_key);
 			await deleteMedia(env.EVENTS_DB, row.id);
 			removed++;
 		} catch {
@@ -102,9 +103,9 @@ export async function cleanupExpiredMedia(env: IWorkerEnv, now = Date.now()): Pr
 	return removed;
 }
 
-export function mediaResponse(row: { filename: string; content_type: string; size: number; expires_at: number }, object: R2ObjectBody, now = Date.now()): Response {
+export function mediaResponse(row: { filename: string; content_type: string; size: number; expires_at: number }, data: ArrayBuffer, now = Date.now()): Response {
 	const maxAge = Math.max(0, Math.floor((row.expires_at - now) / 1000));
-	return new Response(object.body, {
+	return new Response(data, {
 		headers: {
 			'content-type': row.content_type,
 			'content-length': String(row.size),

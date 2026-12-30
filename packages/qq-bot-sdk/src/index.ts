@@ -1,8 +1,8 @@
 import type { IMyLogger } from '@idlebox/logger';
 import { QQBotApiError } from './errors.js';
-import { assertUploadResult, buildMediaMessage, buildMarkdownMessage, buildTextMessage, messageTargetPath, uploadFormBody, uploadUrlBody } from './media.js';
-import { AccessTokenManager, type FetchLike } from './token.js';
-import type { IQQFileUploadResult, IQQMarkdown, IQQMessage, IQQMessageCommon, IQQTarget, IQQUploadMediaOptions } from './types.js';
+import { assertUploadResult, buildMediaMessage, buildTextMessage, messageTargetPath, uploadFormBody, uploadUrlBody } from './media.js';
+import { AccessTokenManager, defaultFetch, type FetchLike } from './token.js';
+import type { IQQFileUploadResult, IQQMessage, IQQMessageCommon, IQQTarget, IQQUploadMediaOptions } from './types.js';
 import { QQBotWebhook, type IQQWebhookOptions } from './webhook.js';
 
 export interface IBotSdkOptions {
@@ -41,7 +41,7 @@ export class QQBotSDK {
 
 	constructor(private readonly options: IBotSdkOptions) {
 		this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(TRAILING_SLASHES, '');
-		this.fetchImpl = options.fetch ?? fetch;
+		this.fetchImpl = options.fetch ?? defaultFetch;
 		this.logger = options.logger;
 		this.tokenManager = new AccessTokenManager({
 			appId: options.appId,
@@ -99,10 +99,6 @@ export class QQBotSDK {
 		return this.sendMessage(target, buildTextMessage(content, common));
 	}
 
-	async sendMarkdown(target: IQQTarget, markdown: IQQMarkdown, common: IQQMessageCommon & { content?: string } = {}): Promise<unknown> {
-		return this.sendMessage(target, buildMarkdownMessage(markdown, common));
-	}
-
 	async sendMedia(target: IQQTarget, fileInfo: string, common: IQQMessageCommon = {}): Promise<unknown> {
 		return this.sendMessage(target, buildMediaMessage(fileInfo, common));
 	}
@@ -150,7 +146,6 @@ export { QQBotWebhook } from './webhook.js';
 export type { IQQWebhookEvent, IQQWebhookOptions } from './webhook.js';
 export {
 	buildMediaMessage,
-	buildMarkdownMessage,
 	buildTextMessage,
 	inferMediaFileKind,
 	messageTargetPath,

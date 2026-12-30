@@ -68,16 +68,6 @@ export interface IMessageTarget {
 	readonly openid: string;
 }
 
-export interface IMarkdownParam {
-	readonly key: string;
-	readonly values: readonly string[];
-}
-
-export interface IOutgoingMarkdown {
-	readonly custom_template_id: string;
-	readonly params?: readonly IMarkdownParam[];
-}
-
 export interface IMediaReference {
 	readonly mediaId?: string;
 	readonly uri?: string;
@@ -88,11 +78,6 @@ export interface IMediaReference {
 export interface IMessageOptions {
 	readonly msgId?: string;
 	readonly msgSeq?: number;
-}
-
-export interface ISendMessageOptions extends IMessageOptions {
-	/** Markdown 消息可选的兜底文本 */
-	readonly content?: string;
 }
 
 export interface IUploadMediaOptions {
@@ -146,11 +131,6 @@ export interface IPluginContext {
 	 * 发送文本消息
 	 */
 	sendText(target: IMessageTarget, content: string, options?: IMessageOptions): Promise<ISendResult>;
-
-	/**
-	 * 发送 Markdown 消息
-	 */
-	sendMarkdown(target: IMessageTarget, markdown: IOutgoingMarkdown, options?: ISendMessageOptions): Promise<ISendResult>;
 
 	/**
 	 * 发送多媒体消息，media 可以是代传媒体引用、QQ file_info 或 URL

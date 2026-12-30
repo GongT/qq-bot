@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { QQBotSDK } from './index.js';
 
 interface ICall {
@@ -37,14 +37,12 @@ describe('QQBotSDK', () => {
 		expect(JSON.parse(String(calls[0].body))).toEqual({ msg_id: 'm1', msg_seq: 2, content: '你好', msg_type: 0 });
 	});
 
-	it('向用户发送 markdown 与媒体消息', async () => {
+	it('向用户发送媒体消息', async () => {
 		const calls: ICall[] = [];
 		const sdk = makeSdk(() => new Response('{}'), calls);
-		await sdk.sendMarkdown({ kind: 'user', openid: 'user-openid' }, { custom_template_id: 'tpl', params: [{ key: 'k', values: ['v'] }] });
 		await sdk.sendMedia({ kind: 'user', openid: 'user-openid' }, 'FILE-INFO');
 		expect(calls[0].url).toBe('https://api.example.com/v2/users/user-openid/messages');
-		expect(JSON.parse(String(calls[0].body))).toMatchObject({ msg_type: 2, markdown: { custom_template_id: 'tpl' } });
-		expect(JSON.parse(String(calls[1].body))).toEqual({ msg_type: 7, media: { file_info: 'FILE-INFO' } });
+		expect(JSON.parse(String(calls[0].body))).toEqual({ msg_type: 7, media: { file_info: 'FILE-INFO' } });
 	});
 
 	it('接口错误抛出包含状态与业务码的异常', async () => {
@@ -77,5 +75,26 @@ describe('QQBotSDK', () => {
 			file_type: 2,
 			srv_send_msg: false,
 		});
+	});
+
+	it('默认 fetch 以 globalThis 为调用者，避免 Workers Illegal invocation', async () => {
+		const calls: string[] = [];
+		const fake = vi.fn(function (this: unknown, input: Parameters<typeof fetch>[0] | URL) {
+			if (this !== globalThis) throw new TypeError('Illegal invocation: function called with incorrect this reference');
+			const url = String(input);
+			calls.push(url);
+			if (url === 'https://bots.qq.com/app/getAppAccessToken') {
+				return Promise.resolve(new Response(JSON.stringify({ access_token: 'ACCESS', expires_in: 7200 })));
+			}
+			return Promise.resolve(new Response(JSON.stringify({ id: 'm1' })));
+		});
+		vi.stubGlobal('fetch', fake);
+		try {
+			const sdk = new QQBotSDK({ appId: 'app', clientSecret: 'secret', now: () => 0 });
+			await sdk.sendText({ kind: 'user', openid: 'u1' }, 'hi');
+			expect(calls).toEqual(['https://bots.qq.com/app/getAppAccessToken', 'https://api.sgroup.qq.com/v2/users/u1/messages']);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

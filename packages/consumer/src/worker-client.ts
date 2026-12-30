@@ -1,4 +1,4 @@
-import type { IMediaReference, IMessageOptions, IMessageTarget, IOutgoingMarkdown, IUploadMediaOptions, IUploadedMedia } from 'context';
+import type { IMediaReference, IMessageOptions, IMessageTarget, IUploadMediaOptions, IUploadedMedia } from 'context';
 import type { FetchLike } from './fetch.js';
 
 const TRAILING_SLASHES = /\/+$/;
@@ -12,7 +12,6 @@ export interface IWorkerClientOptions {
 export interface IWorkerSendMessage {
 	readonly target: IMessageTarget;
 	readonly content?: string;
-	readonly markdown?: IOutgoingMarkdown;
 	readonly media?: IMediaReference;
 	readonly msgId?: string;
 	readonly msgSeq?: number;
@@ -50,10 +49,6 @@ export class WorkerClient {
 
 	async sendText(target: IMessageTarget, content: string, options: IMessageOptions = {}): Promise<Record<string, unknown>> {
 		return this.sendMessage({ target, content, ...options });
-	}
-
-	async sendMarkdown(target: IMessageTarget, markdown: IOutgoingMarkdown, options: IMessageOptions & { content?: string } = {}): Promise<Record<string, unknown>> {
-		return this.sendMessage({ target, markdown, ...options });
 	}
 
 	async sendMedia(target: IMessageTarget, media: IMediaReference, options: IMessageOptions = {}): Promise<Record<string, unknown>> {

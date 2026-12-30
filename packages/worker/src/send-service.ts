@@ -1,4 +1,4 @@
-import { QQBotSDK, type IQQMarkdown, type IQQMessageCommon, type IQQTarget, type IQQWebhookEvent } from '@gongt/qq-bot-sdk';
+import { QQBotSDK, type IQQMessageCommon, type IQQTarget, type IQQWebhookEvent } from '@gongt/qq-bot-sdk';
 import type { IWorkerEnv } from './env.js';
 import { webhookSecret } from './env.js';
 import { mediaIdFromUri, readStoredMedia } from './media-service.js';
@@ -18,7 +18,6 @@ export interface IMediaInput {
 export interface ISendMessageInput {
 	readonly target: ITargetInput;
 	readonly content?: string;
-	readonly markdown?: IQQMarkdown;
 	readonly media?: IMediaInput;
 	readonly msgId?: string;
 	readonly msgSeq?: number;
@@ -55,13 +54,10 @@ export async function sendMessage(env: IWorkerEnv, input: ISendMessageInput, sdk
 		const fileInfo = await resolveFileInfo(env, target, input.media, sdk);
 		return sdk.sendMedia(target, fileInfo, commonFields(input));
 	}
-	if (input.markdown) {
-		return sdk.sendMarkdown(target, input.markdown, commonFields(input));
-	}
 	if (typeof input.content === 'string') {
 		return sdk.sendText(target, input.content, commonFields(input));
 	}
-	throw new Error('发送请求必须包含 content、markdown 或 media');
+	throw new Error('发送请求必须包含 content 或 media');
 }
 
 async function resolveFileInfo(env: IWorkerEnv, target: IQQTarget, media: IMediaInput, sdk: QQBotSDK): Promise<string> {
@@ -69,9 +65,9 @@ async function resolveFileInfo(env: IWorkerEnv, target: IQQTarget, media: IMedia
 
 	const mediaId = media.mediaId ?? (media.uri ? mediaIdFromUri(media.uri) : null);
 	if (mediaId) {
-		const { row, object } = await readStoredMedia(env, mediaId);
-		if (!row || !object) throw new Error(`媒体不存在或已过期: ${mediaId}`);
-		const uploaded = await sdk.uploadMedia(target, await object.blob(), {
+		const { row, data } = await readStoredMedia(env, mediaId);
+		if (!row || !data) throw new Error(`媒体不存在或已过期: ${mediaId}`);
+		const uploaded = await sdk.uploadMedia(target, new Blob([data], { type: row.content_type }), {
 			filename: row.filename,
 			contentType: row.content_type,
 		});

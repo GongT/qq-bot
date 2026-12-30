@@ -36,12 +36,12 @@ admins:
 
 也可以通过环境变量覆盖：
 
-| 环境变量 | 说明 |
-| --- | --- |
-| `NOTIFY_CONFIG` | 配置文件路径 |
-| `NOTIFY_WORKER_URL` | 内部消息投递服务地址 |
-| `NOTIFY_WORKER_PSK` | 预共享密钥 |
-| `NOTIFY_ADMINS` | 管理员映射的 JSON，格式与配置文件中的 `admins` 相同 |
+| 环境变量            | 说明                                                |
+| ------------------- | --------------------------------------------------- |
+| `NOTIFY_CONFIG`     | 配置文件路径                                        |
+| `NOTIFY_WORKER_URL` | 内部消息投递服务地址                                |
+| `NOTIFY_WORKER_PSK` | 预共享密钥                                          |
+| `NOTIFY_ADMINS`     | 管理员映射的 JSON，格式与配置文件中的 `admins` 相同 |
 
 优先级：命令行参数 > 环境变量 > 配置文件。
 
@@ -49,16 +49,12 @@ admins:
 
 ```json
 {
-  "mcpServers": {
-    "admin-message": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/project/packages/mcp-server/lib/index.js",
-        "--config",
-        "/absolute/path/to/admins.yaml"
-      ]
-    }
-  }
+	"mcpServers": {
+		"admin-message": {
+			"command": "node",
+			"args": ["/absolute/path/to/project/packages/mcp-server/lib/index.js", "--config", "/absolute/path/to/admins.yaml"]
+		}
+	}
 }
 ```
 
@@ -68,10 +64,10 @@ admins:
 
 工具：`send_message`
 
-| 参数 | 类型 | 说明 |
-| --- | --- | --- |
-| `admin` | string | 管理员名称（配置中的键） |
-| `message` | string | 消息内容，不能为空 |
+| 参数      | 类型   | 说明                     |
+| --------- | ------ | ------------------------ |
+| `admin`   | string | 管理员名称（配置中的键） |
+| `message` | string | 消息内容，不能为空       |
 
 返回：
 

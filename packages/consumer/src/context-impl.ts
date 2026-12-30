@@ -6,9 +6,7 @@ import type {
 	IMediaReference,
 	IMessageOptions,
 	IMessageTarget,
-	IOutgoingMarkdown,
 	IPluginContext,
-	ISendMessageOptions,
 	ISendResult,
 	IUploadMediaOptions,
 	IUploadedMedia,
@@ -48,10 +46,6 @@ export class PluginContext implements IPluginContext {
 
 	async sendText(target: IMessageTarget, content: string, options?: IMessageOptions): Promise<ISendResult> {
 		return this.workerResult(this.driver.workerClient.sendText(target, content, options ?? {}));
-	}
-
-	async sendMarkdown(target: IMessageTarget, markdown: IOutgoingMarkdown, options?: ISendMessageOptions): Promise<ISendResult> {
-		return this.workerResult(this.driver.workerClient.sendMarkdown(target, markdown, options ?? {}));
 	}
 
 	async sendMedia(target: IMessageTarget, media: IMediaReference, options?: IMessageOptions): Promise<ISendResult> {

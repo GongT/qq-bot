@@ -2,5 +2,7 @@ lib/
 node_modules/
 .env.vars
 .vscode/local-history/
-.cloudflare/
+packages/worker/.cloudflare
+.home/
 *.temp
+.pnpm-store

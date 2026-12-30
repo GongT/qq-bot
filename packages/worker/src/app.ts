@@ -1,7 +1,19 @@
-import { QQBotApiError } from '@gongt/qq-bot-sdk';
+import { QQBotApiError, QQBotSignature } from '@gongt/qq-bot-sdk';
 import { authenticate, hasValidBasicAuth } from './auth.js';
-import { cleanupExpired, deleteEvent, ensureSchema, insertEvent, listEvents, removeConsumer, retryEvent, upsertConsumer } from './db.js';
-import { isWebUiEnabled, type IWorkerEnv, type IWorkerExecutionContext } from './env.js';
+import {
+	cleanupExpired,
+	cleanupExpiredHandshakes,
+	deleteEvent,
+	ensureSchema,
+	insertEvent,
+	insertWebhookHandshake,
+	listEvents,
+	listWebhookHandshakes,
+	removeConsumer,
+	retryEvent,
+	upsertConsumer,
+} from './db.js';
+import { isWebUiEnabled, type IWorkerEnv, type IWorkerExecutionContext, webhookSecret } from './env.js';
 import { cleanupExpiredMedia, mediaResponse, readStoredMedia, removeMedia, storeUploadedMedia } from './media-service.js';
 import { notifyConsumers } from './notifications.js';
 import { extractMessage, matchSpecialCommand, specialCommandReply, type IQQMessageEventData } from './qq-event.js';
@@ -41,34 +53,136 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function webhookOutcome(status: number, op: number | null): string {
+	if (status === 200) return op === 13 ? 'challenge_ok' : 'ok';
+	if (status === 401) return 'signature_failed';
+	if (status === 400) return 'invalid_request';
+	if (status === 405) return 'method_not_allowed';
+	if (status >= 500) return 'internal_error';
+	return 'failed';
+}
+
+function webhookReason(responseBody: string): string | null {
+	try {
+		const parsed = JSON.parse(responseBody) as { message?: unknown; error?: unknown };
+		if (typeof parsed.message === 'string') return parsed.message;
+		if (typeof parsed.error === 'string') return parsed.error;
+	} catch {
+		// 响应不是 JSON 时不提取原因
+	}
+	return null;
+}
+
 export async function handleWebhookRequest(request: Request, env: IWorkerEnv, ctx: IWorkerExecutionContext): Promise<Response> {
 	await ensureSchema(env.EVENTS_DB);
-	const sdk = createSdk(env);
-	const webhook = sdk.createWebhook<IQQMessageEventData>({
-		onEvent: async (event) => {
-			const info = extractMessage(event.kind, event.data);
-			if (info) {
-				const command = matchSpecialCommand(info.content);
-				if (command) {
-					const reply = specialCommandReply(command, info);
-					ctx.waitUntil(
-						replyCommand(env, info.target, reply, event.data.id, sdk).catch((error: unknown) => {
-							console.error(`webhook: 回复特殊指令失败 kind=${event.kind}`, error);
-						}),
-					);
-					return;
-				}
-			}
+	const method = request.method;
+	const path = new URL(request.url).pathname;
+	const userAgent = request.headers.get('user-agent');
+	const botAppid = request.headers.get('x-bot-appid');
+	const signature = request.headers.get('x-signature-ed25519');
+	const signatureTimestamp = request.headers.get('x-signature-timestamp');
 
-			await insertEvent(env.EVENTS_DB, event.kind, event.data);
-			ctx.waitUntil(
-				notifyConsumers(env).catch((error: unknown) => {
-					console.error('webhook: 发布新消息通知失败', error);
-				}),
-			);
-		},
-	});
-	return webhook.handleRequest(request);
+	let rawBody = '';
+	let parsed: Record<string, unknown> | null = null;
+	if (method === 'POST') {
+		try {
+			rawBody = await request.clone().text();
+			const parsedBody = JSON.parse(rawBody);
+			if (isRecordValue(parsedBody)) parsed = parsedBody;
+		} catch {
+			// 保留原始请求体用于日志，后续由 SDK 返回解析错误
+		}
+	}
+	const op = parsed && typeof parsed.op === 'number' ? parsed.op : null;
+	const data = parsed && isRecordValue(parsed.d) ? parsed.d : null;
+	const plainToken = data && typeof data.plain_token === 'string' ? data.plain_token : null;
+	const eventTs = data && typeof data.event_ts === 'string' ? data.event_ts : null;
+	const eventKind = parsed && typeof parsed.t === 'string' ? parsed.t : null;
+
+	try {
+		const sdk = createSdk(env);
+		const webhook = sdk.createWebhook<IQQMessageEventData>({
+			onEvent: async (event) => {
+				const info = extractMessage(event.kind, event.data);
+				if (info) {
+					const command = matchSpecialCommand(info.content);
+					if (command) {
+						const reply = specialCommandReply(command, info);
+						ctx.waitUntil(
+							replyCommand(env, info.target, reply, event.data.id, sdk).catch((error: unknown) => {
+								console.error(`webhook: 回复特殊指令失败 kind=${event.kind}`, error);
+							}),
+						);
+						return;
+					}
+				}
+
+				await insertEvent(env.EVENTS_DB, event.kind, event.data);
+				ctx.waitUntil(
+					notifyConsumers(env).catch((error: unknown) => {
+						console.error('webhook: 发布新消息通知失败', error);
+					}),
+				);
+			},
+		});
+		const response = await webhook.handleRequest(request);
+		if (method === 'POST' && (op === 13 || response.status >= 400)) {
+			const responseBody = await response
+				.clone()
+				.text()
+				.catch(() => '');
+			await insertWebhookHandshake(env.EVENTS_DB, {
+				method,
+				path,
+				user_agent: userAgent,
+				bot_appid: botAppid,
+				signature,
+				signature_timestamp: signatureTimestamp,
+				op,
+				event_kind: eventKind,
+				plain_token: plainToken,
+				event_ts: eventTs,
+				request_body: op === 13 || !parsed ? rawBody.slice(0, 4000) : null,
+				response_status: response.status,
+				outcome: webhookOutcome(response.status, op),
+				reason: webhookReason(responseBody),
+				response_body: responseBody.slice(0, 2000),
+			}).catch((error: unknown) => {
+				console.error('webhook: 写入握手记录失败', error);
+			});
+		}
+		return response;
+	} catch (error: unknown) {
+		const message = errorMessage(error);
+		console.error('webhook: 握手/事件处理异常', error);
+		const response = errorResponse(500, message);
+		if (method === 'POST') {
+			await insertWebhookHandshake(env.EVENTS_DB, {
+				method,
+				path,
+				user_agent: userAgent,
+				bot_appid: botAppid,
+				signature,
+				signature_timestamp: signatureTimestamp,
+				op,
+				event_kind: eventKind,
+				plain_token: plainToken,
+				event_ts: eventTs,
+				request_body: op === 13 || !parsed ? rawBody.slice(0, 4000) : null,
+				response_status: 500,
+				outcome: 'internal_error',
+				reason: message,
+				response_body: message.slice(0, 2000),
+			}).catch((logError: unknown) => {
+				console.error('webhook: 写入握手记录失败', logError);
+			});
+		}
+		return response;
+	}
 }
 
 async function handleSend(request: Request, env: IWorkerEnv): Promise<Response> {
@@ -102,9 +216,9 @@ async function handleMediaUpload(request: Request, env: IWorkerEnv): Promise<Res
 }
 
 async function handleMediaRead(env: IWorkerEnv, id: string): Promise<Response> {
-	const { row, object } = await readStoredMedia(env, id);
-	if (!row || !object) return errorResponse(404, '媒体不存在或已过期');
-	return mediaResponse(row, object);
+	const { row, data } = await readStoredMedia(env, id);
+	if (!row || !data) return errorResponse(404, '媒体不存在或已过期');
+	return mediaResponse(row, data);
 }
 
 async function handleEventsList(request: Request, env: IWorkerEnv): Promise<Response> {
@@ -118,6 +232,20 @@ async function handleEventsList(request: Request, env: IWorkerEnv): Promise<Resp
 	return jsonResponse({ ok: true, ...result });
 }
 
+async function handleVerifySignature(request: Request, env: IWorkerEnv): Promise<Response> {
+	try {
+		const body = (await readJson(request)) as { signature?: unknown; timestamp?: unknown; body?: unknown };
+		if (typeof body.signature !== 'string' || typeof body.timestamp !== 'string' || typeof body.body !== 'string') {
+			return errorResponse(400, '签名验证需要 signature、timestamp、body 三个字符串');
+		}
+		// 复用 SDK 的 Ed25519 验签实现
+		const valid = new QQBotSignature(webhookSecret(env)).verify(body.timestamp, body.body, body.signature.trim());
+		return jsonResponse({ ok: true, valid });
+	} catch (error: unknown) {
+		return errorResponse(400, errorMessage(error));
+	}
+}
+
 async function handleApi(request: Request, env: IWorkerEnv, url: URL): Promise<Response> {
 	const path = url.pathname;
 
@@ -126,6 +254,15 @@ async function handleApi(request: Request, env: IWorkerEnv, url: URL): Promise<R
 	}
 	if (request.method === 'GET' && path === '/api/events') {
 		return handleEventsList(request, env);
+	}
+	if (request.method === 'GET' && path === '/api/webhook-handshakes') {
+		const page = parsePositiveInt(url.searchParams.get('page'), 1, 1_000_000);
+		const limit = parsePositiveInt(url.searchParams.get('limit'), 20, 100);
+		const result = await listWebhookHandshakes(env.EVENTS_DB, { page, limit });
+		return jsonResponse({ ok: true, ...result });
+	}
+	if (request.method === 'POST' && path === '/api/webhook/verify') {
+		return handleVerifySignature(request, env);
 	}
 	const eventMatch = EVENT_ID_PATH.exec(path);
 	if (eventMatch) {
@@ -212,9 +349,10 @@ export async function handleFetch(request: Request, env: IWorkerEnv, ctx: IWorke
 export async function handleScheduled(env: IWorkerEnv): Promise<void> {
 	await ensureSchema(env.EVENTS_DB);
 	const events = await cleanupExpired(env.EVENTS_DB);
+	const handshakes = await cleanupExpiredHandshakes(env.EVENTS_DB);
 	const media = await cleanupExpiredMedia(env);
 	const consumers = await env.EVENTS_DB.prepare('DELETE FROM consumers WHERE updated_at < ?')
 		.bind(Date.now() - 10 * 60 * 1000)
 		.run();
-	console.log(`worker: 定时清理完成 events=${events.events} leases=${events.leases} media=${media} consumers=${consumers.meta.changes}`);
+	console.log(`worker: 定时清理完成 events=${events.events} leases=${events.leases} handshakes=${handshakes} media=${media} consumers=${consumers.meta.changes}`);
 }

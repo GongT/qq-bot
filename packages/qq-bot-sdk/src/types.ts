@@ -22,16 +22,6 @@ export interface IQQUploadMediaOptions {
 	readonly srvSendMsg?: boolean;
 }
 
-export interface IQQMarkdownParam {
-	readonly key: string;
-	readonly values: readonly string[];
-}
-
-export interface IQQMarkdown {
-	readonly custom_template_id: string;
-	readonly params?: readonly IQQMarkdownParam[];
-}
-
 export interface IQQMessageCommon {
 	/** 被动回复时携带的原消息 ID */
 	readonly msg_id?: string;
@@ -44,19 +34,12 @@ export interface IQQTextMessage extends IQQMessageCommon {
 	readonly content: string;
 }
 
-export interface IQQMarkdownMessage extends IQQMessageCommon {
-	readonly msg_type: 2;
-	readonly markdown: IQQMarkdown;
-	/** 可选的兜底文本 */
-	readonly content?: string;
-}
-
 export interface IQQMediaMessage extends IQQMessageCommon {
 	readonly msg_type: 7;
 	readonly media: { readonly file_info: string };
 }
 
-export type IQQMessage = IQQTextMessage | IQQMarkdownMessage | IQQMediaMessage;
+export type IQQMessage = IQQTextMessage | IQQMediaMessage;
 
 export interface IQQWebhookEnvelope<T = unknown> {
 	readonly op: number;

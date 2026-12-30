@@ -9,7 +9,10 @@ export default defineConfig({
 		}),
 		checker({
 			typescript: true,
-			biome: true,
+			biome: {
+				command: 'check',
+				flags: '--diagnostic-level=warn',
+			},
 			root: 'src',
 			terminal: true,
 			overlay: false,

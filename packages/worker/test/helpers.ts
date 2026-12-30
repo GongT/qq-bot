@@ -89,67 +89,36 @@ export class SqliteD1 {
 	}
 }
 
-interface IStoredObject {
+interface IFakeKVEntry {
 	readonly data: Uint8Array;
-	readonly contentType: string;
 }
 
-class FakeR2Object {
-	constructor(private readonly stored: IStoredObject) {}
+/** 内存版 KV，只实现本 Worker 用到的接口 */
+export class FakeKV {
+	public readonly store = new Map<string, IFakeKVEntry>();
 
-	get body(): ReadableStream<Uint8Array> {
-		const data = this.stored.data;
-		return new ReadableStream({
-			start(controller) {
-				controller.enqueue(data);
-				controller.close();
-			},
-		});
-	}
-
-	get size(): number {
-		return this.stored.data.byteLength;
-	}
-
-	get httpMetadata(): { contentType: string } {
-		return { contentType: this.stored.contentType };
-	}
-
-	async arrayBuffer(): Promise<ArrayBuffer> {
-		return this.stored.data.slice().buffer;
-	}
-
-	async text(): Promise<string> {
-		return new TextDecoder().decode(this.stored.data);
-	}
-
-	async blob(): Promise<Blob> {
-		return new Blob([this.stored.data], { type: this.stored.contentType });
-	}
-}
-
-/** 内存版 R2，只实现本 Worker 用到的接口 */
-export class FakeR2 {
-	public readonly objects = new Map<string, IStoredObject>();
-
-	async put(key: string, value: Blob | ArrayBuffer | Uint8Array | string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown> {
+	async put(key: string, value: ArrayBuffer | ArrayBufferView | string, options?: { expirationTtl?: number }): Promise<void> {
 		let bytes: Uint8Array;
 		if (typeof value === 'string') bytes = new TextEncoder().encode(value);
-		else if (value instanceof Blob) bytes = new Uint8Array(await value.arrayBuffer());
-		else if (value instanceof Uint8Array) bytes = value.slice();
-		else bytes = new Uint8Array(value.slice(0));
-		const contentType = options?.httpMetadata?.contentType ?? 'application/octet-stream';
-		this.objects.set(key, { data: bytes, contentType });
-		return { key };
+		else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value.slice(0));
+		else bytes = new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+		void options;
+		this.store.set(key, { data: bytes });
 	}
 
-	async get(key: string): Promise<FakeR2Object | null> {
-		const stored = this.objects.get(key);
-		return stored ? new FakeR2Object(stored) : null;
+	async get(key: string, options?: { type?: 'text' | 'json' | 'arrayBuffer' | 'stream' }): Promise<unknown> {
+		const entry = this.store.get(key);
+		if (!entry) return null;
+		const kind = options?.type ?? 'text';
+		if (kind === 'arrayBuffer') return entry.data.slice().buffer;
+		if (kind === 'stream') return new Response(entry.data).body;
+		const text = new TextDecoder().decode(entry.data);
+		if (kind === 'json') return JSON.parse(text);
+		return text;
 	}
 
 	async delete(key: string): Promise<void> {
-		this.objects.delete(key);
+		this.store.delete(key);
 	}
 }
 
@@ -157,9 +126,9 @@ export interface ITestContext {
 	waitUntil(promise: Promise<unknown>): void;
 }
 
-export function createTestEnv(overrides: Partial<IWorkerEnv> = {}): IWorkerEnv & { __db: SqliteD1; __bucket: FakeR2 } {
+export function createTestEnv(overrides: Partial<IWorkerEnv> = {}): IWorkerEnv & { __db: SqliteD1; __kv: FakeKV } {
 	const db = new SqliteD1();
-	const bucket = new FakeR2();
+	const kv = new FakeKV();
 	return {
 		QQ_APP_ID: 'app-id',
 		QQ_SECRET: '11'.repeat(32),
@@ -169,10 +138,10 @@ export function createTestEnv(overrides: Partial<IWorkerEnv> = {}): IWorkerEnv &
 		WEB_UI_ENABLED: 'true',
 		WEB_UI_AUTH: 'admin:secret',
 		EVENTS_DB: db as unknown as D1Database,
-		MEDIA_BUCKET: bucket as unknown as R2Bucket,
+		MEDIA_KV: kv as unknown as KVNamespace,
 		...overrides,
 		__db: db,
-		__bucket: bucket,
+		__kv: kv,
 	};
 }
 

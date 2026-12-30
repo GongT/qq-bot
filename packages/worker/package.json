@@ -7,7 +7,7 @@
 		"prebuild": "node scripts/make-workers-types.ts",
 		"build": "vite build",
 		"watch": "vite",
-		"deploy": "cf deploy --secrets-file .env.vars",
+		"deploy": "vite-node scripts/deploy.ts",
 		"typecheck": "tsc -b src",
 		"test": "vitest run"
 	},
