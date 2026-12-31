@@ -3,7 +3,7 @@ import type { IEvent, IEventHandler } from 'context';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CursorStore } from './cursor.js';
 import { LeaseManager } from './lease.js';
 import { EventPoller } from './poller.js';
@@ -57,6 +57,8 @@ async function makePoller(
 }
 
 describe('EventPoller', () => {
+	afterEach(() => vi.useRealTimers());
+
 	it('按游标处理待处理事件并回写结果，跳过已完成事件', async () => {
 		const { raw, db } = setup();
 		const { leases } = { leases: new LeaseManager(db) };
@@ -91,6 +93,19 @@ describe('EventPoller', () => {
 		expect(await cursor.load()).toBe(1);
 		const row = await db.query<IRow>('SELECT * FROM events WHERE id = 1');
 		expect(row[0].status).toBe('pending');
+	});
+
+	it('未知事件名与载荷仍原样交给处理器', async () => {
+		const { raw, db, leases } = setup();
+		raw
+			.prepare('INSERT INTO events (id, received_at, event_kind, payload, status) VALUES (?, ?, ?, ?, ?)')
+			.bind(1, 1000, 'FUTURE_EVENT', JSON.stringify({ value: 42 }), 'pending')
+			.run();
+		const process = vi.fn();
+		const { poller } = await makePoller(db, leases, { filter: () => true, process });
+
+		await poller.pollOnce();
+		expect(process).toHaveBeenCalledWith(expect.objectContaining({ eventKind: 'FUTURE_EVENT', payload: { value: 42 } }));
 	});
 
 	it('租约竞争失败时跳过该事件', async () => {
@@ -144,5 +159,43 @@ describe('EventPoller', () => {
 		addEvent(raw, 2);
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(process).toHaveBeenCalledTimes(1);
+	});
+
+	it('通知触发轮询后从头计算下次兜底间隔', async () => {
+		const { db, leases } = setup();
+		const { poller } = await makePoller(db, leases, { filter: () => true, process: () => {} }, { intervalMs: 60_000 });
+		const poll = vi.spyOn(poller, 'pollOnce').mockResolvedValue(0);
+		vi.useFakeTimers();
+		poller.start();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(poll).toHaveBeenCalledTimes(1);
+		poller.wake();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(poll).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(59_999);
+		expect(poll).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(poll).toHaveBeenCalledTimes(3);
+		await poller.dispose();
+	});
+
+	it('轮询期间收到通知会在本次完成后再检查一次', async () => {
+		const { db, leases } = setup();
+		const { poller } = await makePoller(db, leases, { filter: () => true, process: () => {} }, { intervalMs: 60_000 });
+		let finish: ((value: number) => void) | undefined;
+		const poll = vi
+			.spyOn(poller, 'pollOnce')
+			.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						finish = resolve;
+					}),
+			)
+			.mockResolvedValue(0);
+		poller.start();
+		poller.wake();
+		finish?.(0);
+		await vi.waitFor(() => expect(poll).toHaveBeenCalledTimes(2));
+		await poller.dispose();
 	});
 });

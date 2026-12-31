@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from 'cf/config';
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import { resolve } from 'node:path';
 import { loadEnv, SECRETS, VARS } from '../../build/shared.config.ts';
 
@@ -17,6 +17,7 @@ envBindings.CF_DOMAIN = bindings.text(envs.CF_DOMAIN);
 envBindings.EVENTS_DB = bindings.d1({ name: envs.CLOUDFLARE_EVENTS_DB || 'qq-bot-events' });
 
 envBindings.MEDIA_KV = bindings.kv({ id: envs.MEDIA_KV_ID });
+envBindings.NOTIFICATIONS = bindings.durableObject({ worker: 'qq-bot', exportName: 'NotificationHub' });
 
 export default defineConfig({
 	worker: {
@@ -24,6 +25,7 @@ export default defineConfig({
 		compatibilityDate: '2026-11-29',
 		compatibilityFlags: ['nodejs_compat'],
 		entrypoint: resolve(import.meta.dirname, 'src/index.ts'),
+		exports: { NotificationHub: exports.durableObject({ storage: 'sqlite' }) },
 		observability: { enabled: false },
 		env: envBindings,
 		workersDev: false,

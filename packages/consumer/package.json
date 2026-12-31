@@ -4,8 +4,11 @@
 	"description": "QQ机器人消费者框架程序",
 	"type": "module",
 	"scripts": {
+		"prebuild": "pnpm --dir ../context run build",
 		"build": "vite build",
-		"watch": "vite-node ./src/debug.ts",
+		"prestart": "pnpm --dir ../context run build",
+		"start": "vite-node ./src/debug.ts",
+		"pretest": "pnpm --dir ../context run build",
 		"test": "vitest src",
 		"typecheck": "tsc -b src"
 	},

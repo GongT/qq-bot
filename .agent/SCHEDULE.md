@@ -23,18 +23,6 @@
 	- 消息分别进行辨别与处理两个用户回调
 	- 发往cf的请求独立设置代理服务器
 
-# 相关文档
-
-所有功能均可在官方文档中找到。
-
-[QQ机器人官方文档](https://bot.q.qq.com/wiki/develop/api-v2/)
-
-官方提供了nodejs SDK，但仅作为参考实现使用，实际需重新实现逻辑。尤其要考虑到我们运行在workers上而非真正的全功能Nodejs环境。
-
-[Node.js SDK](https://github.com/tencent-connect/bot-node-sdk)
-
-由于QQ不支持自动化操作开放平台，涉及到此类更改和测试时，必须通知用户手动进行。
-
 # 待实现功能 (实现后需删除此列表)
 1. QQ API 库的实现
 	- 获取凭证

@@ -234,7 +234,6 @@ $('handshake-rows').addEventListener('click', async (event) => {
 });
 
 loadEvents();
-loadHandshakes();
 `;
 
 export function renderUiPage(): string {

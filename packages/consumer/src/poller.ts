@@ -1,6 +1,6 @@
 import { convertCaughtError, type IAsyncDisposable } from '@idlebox/common';
 import { logger } from '@idlebox/cli';
-import type { IEvent, IEventHandler } from 'context';
+import { parseQQEventKind, type IEvent, type IEventHandler } from 'context';
 import type { CursorStore } from './cursor.js';
 import type { IDatabaseClient } from './d1.js';
 import { LeaseHandle, type LeaseManager } from './lease.js';
@@ -32,7 +32,7 @@ function parseEvent(row: IEventRow): IEvent {
 	return {
 		id: row.id,
 		receivedAt: row.received_at,
-		eventKind: row.event_kind,
+		eventKind: parseQQEventKind(row.event_kind),
 		payload: parsed,
 	};
 }
@@ -60,7 +60,7 @@ export class EventPoller implements IAsyncDisposable {
 		this.current = this.loop();
 	}
 
-	/** 收到 HTTP 通知后提前唤醒轮询 */
+	/** 收到通知后提前唤醒轮询 */
 	wake(): void {
 		if (this.stopped || !this.active) return;
 		this.wakeRequested = true;

@@ -126,9 +126,19 @@ export interface ITestContext {
 	waitUntil(promise: Promise<unknown>): void;
 }
 
-export function createTestEnv(overrides: Partial<IWorkerEnv> = {}): IWorkerEnv & { __db: SqliteD1; __kv: FakeKV } {
+export function createTestEnv(overrides: Partial<IWorkerEnv> = {}): IWorkerEnv & { __db: SqliteD1; __kv: FakeKV; __notificationRequests: Request[] } {
 	const db = new SqliteD1();
 	const kv = new FakeKV();
+	const notificationRequests: Request[] = [];
+	const notifications = {
+		idFromName: (name: string) => name,
+		get: () => ({
+			fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+				notificationRequests.push(new Request(input, init));
+				return new Response(null, { status: 204 });
+			},
+		}),
+	};
 	return {
 		QQ_APP_ID: 'app-id',
 		QQ_SECRET: '11'.repeat(32),
@@ -139,9 +149,11 @@ export function createTestEnv(overrides: Partial<IWorkerEnv> = {}): IWorkerEnv &
 		WEB_UI_AUTH: 'admin:secret',
 		EVENTS_DB: db as unknown as D1Database,
 		MEDIA_KV: kv as unknown as KVNamespace,
+		NOTIFICATIONS: notifications as unknown as DurableObjectNamespace,
 		...overrides,
 		__db: db,
 		__kv: kv,
+		__notificationRequests: notificationRequests,
 	};
 }
 

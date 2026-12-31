@@ -40,6 +40,17 @@ describe('Worker 认证与页面', () => {
 		expect((await handleFetch(new Request('https://bot.example.com/api/health?psk=test-psk'), env, ctx)).status).toBe(200);
 	});
 
+	it('通知连接需要认证后才转发至广播对象', async () => {
+		const env = createTestEnv();
+		const ctx = createTestContext();
+		expect((await handleFetch(new Request('https://bot.example.com/api/notifications'), env, ctx)).status).toBe(401);
+		expect(env.__notificationRequests).toHaveLength(0);
+		const request = jsonRequest('https://bot.example.com/api/notifications', 'GET', undefined, { upgrade: 'websocket' });
+		expect((await handleFetch(request, env, ctx)).status).toBe(204);
+		expect(env.__notificationRequests).toHaveLength(1);
+		expect(env.__notificationRequests[0].headers.get('upgrade')).toBe('websocket');
+	});
+
 	it('WebUI 使用 Basic 认证并返回页面骨架', async () => {
 		const env = createTestEnv();
 		const ctx = createTestContext();
@@ -230,6 +241,10 @@ describe('Worker Webhook', () => {
 		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe('https://tunnel.example.com/notify');
 		expect(JSON.parse(String(init.body))).toEqual({ notify: true });
+		expect(env.__notificationRequests).toHaveLength(1);
+		expect(env.__notificationRequests[0].url).toBe('https://notification.internal/broadcast');
+		expect(env.__notificationRequests[0].method).toBe('POST');
+		expect(await env.__notificationRequests[0].text()).toBe('');
 	});
 
 	it('/ping 与 /id 不进入事件队列并直接回复', async () => {

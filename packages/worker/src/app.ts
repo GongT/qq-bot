@@ -15,6 +15,7 @@ import {
 } from './db.js';
 import { isWebUiEnabled, type IWorkerEnv, type IWorkerExecutionContext, webhookSecret } from './env.js';
 import { cleanupExpiredMedia, mediaResponse, readStoredMedia, removeMedia, storeUploadedMedia } from './media-service.js';
+import { notificationHub } from './notification-hub.js';
 import { notifyConsumers } from './notifications.js';
 import { extractMessage, matchSpecialCommand, specialCommandReply, type IQQMessageEventData } from './qq-event.js';
 import { errorResponse, jsonResponse } from './responses.js';
@@ -122,6 +123,16 @@ export async function handleWebhookRequest(request: Request, env: IWorkerEnv, ct
 				}
 
 				await insertEvent(env.EVENTS_DB, event.kind, event.data);
+				ctx.waitUntil(
+					notificationHub(env)
+						.fetch('https://notification.internal/broadcast', { method: 'POST' })
+						.then((response) => {
+							if (!response.ok) throw new Error(`广播返回 HTTP ${response.status}`);
+						})
+						.catch((error: unknown) => {
+							console.error('webhook: 广播新消息通知失败', error);
+						}),
+				);
 				ctx.waitUntil(
 					notifyConsumers(env).catch((error: unknown) => {
 						console.error('webhook: 发布新消息通知失败', error);
@@ -251,6 +262,9 @@ async function handleApi(request: Request, env: IWorkerEnv, url: URL): Promise<R
 
 	if (request.method === 'GET' && path === '/api/health') {
 		return jsonResponse({ ok: true });
+	}
+	if (request.method === 'GET' && path === '/api/notifications') {
+		return notificationHub(env).fetch(request);
 	}
 	if (request.method === 'GET' && path === '/api/events') {
 		return handleEventsList(request, env);

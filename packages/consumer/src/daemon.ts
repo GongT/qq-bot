@@ -5,6 +5,7 @@ import { CursorStore } from './cursor.js';
 import { D1Client } from './d1.js';
 import { createFetch, type FetchLike } from './fetch.js';
 import { LeaseManager } from './lease.js';
+import { NotificationClient } from './notification-client.js';
 import { EventPoller } from './poller.js';
 import { WorkerClient } from './worker-client.js';
 
@@ -28,6 +29,7 @@ export class Daemon extends EnhancedAsyncDisposable {
 	public readonly d1: D1Client;
 	private readonly handlers: IEventHandler[] = [];
 	private readonly poller: EventPoller;
+	private readonly notifications: NotificationClient;
 	private started = false;
 
 	constructor(private readonly options: IDaemonOptions) {
@@ -58,6 +60,8 @@ export class Daemon extends EnhancedAsyncDisposable {
 			leaseTtlMs: options.leaseTtlMs,
 		});
 		this._register(this.poller);
+		this.notifications = new NotificationClient(options.workerUrl, options.psk, options.proxyUrl, () => this.poller.wake());
+		this._register(this.notifications);
 	}
 
 	addEventHandler(handler: IEventHandler): IDisposable {
@@ -77,6 +81,7 @@ export class Daemon extends EnhancedAsyncDisposable {
 		// 触发 Worker 初始化 D1 schema，再开始轮询
 		await this.workerClient.health();
 		this.poller.start();
+		this.notifications.start();
 
 		logger.info`consumer: 事件轮询已启动 owner<${this.options.ownerId}> interval<${this.options.intervalMs}ms>`;
 	}

@@ -9,6 +9,7 @@ export interface IWorkerEnv {
 	readonly WEB_UI_AUTH?: string;
 	readonly EVENTS_DB: D1Database;
 	readonly MEDIA_KV: KVNamespace;
+	readonly NOTIFICATIONS: DurableObjectNamespace;
 }
 
 export interface IWorkerExecutionContext {

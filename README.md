@@ -102,7 +102,9 @@ cp packages/consumer/config.example.yaml consumer-config.yaml
 
 文件中其他每一项都有中文说明，没有特殊需要保持默认即可。
 
-> 本地程序会按 `interval`（默认 30 秒）定时轮询 D1 中的新消息，不需要额外的隧道、公网 IP 或本地端口转发。
+> 本地程序主动连接 Cloudflare 的 WebSocket。新消息会广播唤醒 consumer，连接恢复时也会立即检查 D1；每次检查后按 `interval`（默认 30 秒）重新计时，定时轮询作为兜底。不需要额外的隧道、公网 IP 或本地端口转发。WebSocket 支持同一个 `proxy` 配置。
+
+> 广播只包含唤醒信号，事件仍保存在 D1。Cloudflare Durable Object 在连接空闲时可休眠，但连接、广播及处理仍会产生相应的请求和计算用量。
 
 ### 3. 启动程序
 
@@ -137,6 +139,22 @@ node packages/consumer/lib/index.js \
 ### 4. 同时运行多个实例
 
 同一个微信号或同一台电脑可以运行多个本地程序，但每个实例必须使用不同的 `owner-id` 和不同的 `cursor` 文件，否则它们会互相抢消息。
+
+### 5. 插件中的事件类型
+
+`context` 导出 `QQEventKind` 和已知事件的 payload 类型。可以使用 `isQQEvent` 根据事件名收窄 payload 类型：
+
+```typescript
+import { isQQEvent, QQEventKind, type IEvent } from 'context';
+
+function handleEvent(event: IEvent): void {
+	if (isQQEvent(event, QQEventKind.FRIEND_ADD)) {
+		console.log(event.payload.openid, event.payload.timestamp);
+	}
+}
+```
+
+未知事件仍会原样传递，其 payload 字段的类型为 `unknown`；`parseQQEventKind` 可将外部字符串转换为已知或未知事件名。`isQQEvent` 只检查事件名，不校验 payload 的内容。单聊、群聊和频道消息分别使用对应的载荷类型，群聊专属字段不会出现在所有事件的基类中。字段必填性按官方字段说明定义，但部分官方示例省略了表中未标注可选的字段。消息、群管理、好友、互动和频道事件的字段参考 [QQ 事件文档](https://bot.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
 
 ## 使用网页管理界面（可选）
 
@@ -183,6 +201,7 @@ pnpm --dir packages/mcp-server run build
 | POST   | `/api/consumer`          | 注册 consumer 通知地址 `{id, notifyUrl}`                                  |
 | DELETE | `/api/consumer/<id>`     | 注销 consumer                                                             |
 | GET    | `/api/health`            | 健康检查                                                                  |
+| GET    | `/api/notifications`     | 已认证的 WebSocket 唤醒通知连接                                            |
 
 发送请求示例：
 

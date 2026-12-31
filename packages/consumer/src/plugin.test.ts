@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRootLogger } from '@idlebox/logger';
-import type { IEvent, IEventHandler } from 'context';
+import { QQEventKind, QQMessageKind, type IEvent, type IEventHandler } from 'context';
 import { describe, expect, it, vi } from 'vitest';
 import type { Daemon } from './daemon.js';
 import { Plugin } from './plugin.js';
@@ -25,8 +25,21 @@ describe('Plugin', () => {
 		await plugin.start(daemon as unknown as Daemon);
 		expect(handlers).toHaveLength(1);
 
-		const event: IEvent = { id: 1, receivedAt: 1, eventKind: 'C2C_MESSAGE_CREATE', payload: { content: 'hi' } };
-		expect(handlers[0].filter(event)).toBe(true);
+		const event: IEvent<QQEventKind.C2C_MESSAGE_CREATE> = {
+			id: 1,
+			receivedAt: 1,
+			eventKind: QQEventKind.C2C_MESSAGE_CREATE,
+			payload: {
+				id: 'message',
+				content: 'hi',
+				timestamp: '2026-07-21T10:00:00+08:00',
+				author: { id: 'user', username: 'name', avatar: '', bot: false, user_openid: 'user' },
+				message_type: QQMessageKind.TEXT,
+				message_scene: { source: 'default', ext: [] },
+				attachments: [],
+			},
+		};
+		expect(handlers[0].filter(event)).toBe(false);
 		await handlers[0].process(event);
 		expect(log).toHaveBeenCalledWith(expect.stringContaining('hi'));
 		await plugin.stop();
