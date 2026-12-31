@@ -25,17 +25,17 @@ pnpm --dir packages/worker exec cf auth login
 1. 复制一份环境变量模板 `cp .env.vars.example .env.vars`
 2. 编辑 `.env.vars`
 
-| 名称                   | 必填               | 说明                                                                                                                         |
-| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `QQ_APP_ID`            | *                  | QQ 机器人的 AppID，在 QQ 开放平台查看                                                                                        |
-| `QQ_SECRET`            | *                  | QQ 机器人的 AppSecret，在 QQ 开放平台查看                                                                                    |
-| `CF_DOMAIN`    |                    | 机器人使用的域名，形式如 `qq.example.com`                                                                                    |
-| `HTTP_PSK`             | *                  | 发送消息用的口令                                                                                                             |
-| `WEB_UI_ENABLED`       |                    | 填 `true` 开启网页管理界面，默认不开启                                                                                       |
-| `WEB_UI_AUTH`          | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码`                                                                           |
-| `QQ_BOT_SECRET`        |                    | QQ 平台的 Webhook 签名密钥；一般不需要                                                                                       |
-| `CLOUDFLARE_API_TOKEN` |                    | 可以填入有部署权限的 Cloudflare API Token                                                                                    |
-| `CLOUDFLARE_ACCOUNT_ID` |                    | Cloudflare 账户 ID，可由 `create-api-token --save-env` 自动写入                                                             |
+| 名称                    | 必填               | 说明                                                            |
+| ----------------------- | ------------------ | --------------------------------------------------------------- |
+| `QQ_APP_ID`             | *                  | QQ 机器人的 AppID，在 QQ 开放平台查看                           |
+| `QQ_SECRET`             | *                  | QQ 机器人的 AppSecret，在 QQ 开放平台查看                       |
+| `CF_DOMAIN`             |                    | 机器人使用的域名，形式如 `qq.example.com`                       |
+| `HTTP_PSK`              | *                  | 发送消息用的口令                                                |
+| `WEB_UI_ENABLED`        |                    | 填 `true` 开启网页管理界面，默认不开启                          |
+| `WEB_UI_AUTH`           | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码`              |
+| `QQ_BOT_SECRET`         |                    | QQ 平台的 Webhook 签名密钥；一般不需要                          |
+| `CLOUDFLARE_API_TOKEN`  |                    | 可以填入有部署权限的 Cloudflare API Token                       |
+| `CLOUDFLARE_ACCOUNT_ID` |                    | Cloudflare 账户 ID，可由 `create-api-token --save-env` 自动写入 |
 
 ### 生成部署和 consumer 用 API Token
 
@@ -72,11 +72,11 @@ https://你的CF_DOMAIN/webhook
 
 保存后，QQ 平台会立刻发来一条验证请求，云端程序会自动完成验证，不需要额外操作。
 
-## 第七步：启动自己电脑上的程序
-
-本地程序负责读取消息并执行处理逻辑。需要先准备一份配置文件。
+## 6. 启动自己电脑上的程序
 
 ### 1. 获取 Cloudflare 的几项信息
+
+TODO: 自动化此功能
 
 - **账户 ID**：登录 Cloudflare 控制台，在页面右侧（或网址中）可以找到账户 ID
 - **D1 数据库 ID**：在 Cloudflare 控制台进入“存储和数据库 → D1”，打开名为 `qq-bot-events` 的数据库，页面上的“数据库 ID”就是
@@ -90,8 +90,6 @@ https://你的CF_DOMAIN/webhook
 cp packages/consumer/config.example.yaml consumer-config.yaml
 ```
 
-（Windows PowerShell 用 `copy packages\consumer\config.example.yaml consumer-config.yaml`）
-
 用文本编辑器打开 `consumer-config.yaml`，把下面的值换成你自己的：
 
 - `worker-url`：`https://你的CF_DOMAIN`
@@ -102,9 +100,7 @@ cp packages/consumer/config.example.yaml consumer-config.yaml
 
 文件中其他每一项都有中文说明，没有特殊需要保持默认即可。
 
-> 本地程序主动连接 Cloudflare 的 WebSocket。新消息会广播唤醒 consumer，连接恢复时也会立即检查 D1；每次检查后按 `interval`（默认 30 秒）重新计时，定时轮询作为兜底。不需要额外的隧道、公网 IP 或本地端口转发。WebSocket 支持同一个 `proxy` 配置。
-
-> 广播只包含唤醒信号，事件仍保存在 D1。Cloudflare Durable Object 在连接空闲时可休眠，但连接、广播及处理仍会产生相应的请求和计算用量。
+> 本地程序主动连接 Cloudflare。新消息会唤醒；定时轮询作为兜底。不需要额外的隧道、公网 IP 或本地端口转发。
 
 ### 3. 启动程序
 
@@ -120,8 +116,6 @@ pnpm --dir packages/consumer run build
 node packages/consumer/lib/index.js --config ./consumer-config.yaml
 ```
 
-首次启动后，你的 QQ 机器人收到的消息就会显示在终端里。保持终端窗口打开，程序就会一直运行；按 `Ctrl + C` 可以停止。
-
 也可以继续使用以前的命令行参数写法，例如：
 
 ```bash
@@ -136,11 +130,7 @@ node packages/consumer/lib/index.js \
 
 命令行参数的优先级高于配置文件，环境变量的优先级也高于配置文件。完整优先级为：命令行参数 > 环境变量 > 配置文件 > 默认值。运行 `node packages/consumer/lib/index.js --help` 可以查看全部命令行参数。
 
-### 4. 同时运行多个实例
-
-同一个微信号或同一台电脑可以运行多个本地程序，但每个实例必须使用不同的 `owner-id` 和不同的 `cursor` 文件，否则它们会互相抢消息。
-
-### 5. 插件中的事件类型
+### 4. 插件中的事件类型
 
 `context` 导出 `QQEventKind` 和已知事件的 payload 类型。可以使用 `isQQEvent` 根据事件名收窄 payload 类型：
 
@@ -154,11 +144,15 @@ function handleEvent(event: IEvent): void {
 }
 ```
 
-未知事件仍会原样传递，其 payload 字段的类型为 `unknown`；`parseQQEventKind` 可将外部字符串转换为已知或未知事件名。`isQQEvent` 只检查事件名，不校验 payload 的内容。单聊、群聊和频道消息分别使用对应的载荷类型，群聊专属字段不会出现在所有事件的基类中。字段必填性按官方字段说明定义，但部分官方示例省略了表中未标注可选的字段。消息、群管理、好友、互动和频道事件的字段参考 [QQ 事件文档](https://bot.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
+消息、群管理、好友、互动和频道事件的字段参考 [QQ 事件文档](https://bot.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
+
+收到任何消息，所有插件均会得到通知，插件可根据事件内容选择是否要进行处理，如果要处理，则会调用process方法。
+
+[示例插件](packages/consumer-example/src/index.ts)
 
 ## 使用网页管理界面（可选）
 
-在 `.env.vars` 中设置 `WEB_UI_ENABLED=true` 和 `WEB_UI_AUTH=用户名:密码`，然后重新执行 `pnpm --dir packages/worker run deploy`。之后在浏览器打开 `https://你的CF_DOMAIN/`，输入设置的用户名和密码，就可以发送消息、上传图片、查看和删除收到的消息。
+推荐在 `.env.vars` 中设置 `WEB_UI_ENABLED=true` 和 `WEB_UI_AUTH=用户名:密码`。之后在浏览器打开 `https://你的CF_DOMAIN/`，输入设置的用户名和密码，就可以发送消息、上传图片、查看和删除收到的消息。
 
 ## 给 Agent 使用的 MCP 服务器（可选）
 
@@ -170,16 +164,9 @@ pnpm --dir packages/mcp-server run build
 
 配置文件和 MCP 客户端接入示例见 [packages/mcp-server/README.md](packages/mcp-server/README.md)。
 
-## 遇到问题怎么办
-
-- **提示“缺少配置”**：检查 `consumer-config.yaml` 中的必填项是否都已填写，或命令行参数是否拼写正确。
-- **QQ 平台设置 Webhook 时提示验证失败**：确认 `CF_DOMAIN` 填写正确、部署成功，并且 `https://你的CF_DOMAIN/api/health` 可以正常打开。
-- **消息没有显示出来**：确认本地程序仍在运行；新消息最多需要等待 `interval` 秒才会被读取。
-- **配置文件格式写错**：配置文件使用 YAML 格式，冒号后面要有一个空格，缩进要用空格而不能用 Tab；也可以把同样的内容保存成 `.json` 文件使用。
-
 ## HTTP 接口说明
 
-以下接口供程序调用，普通使用不需要手动操作。
+以下接口供程序调用。
 
 认证方式仅支持：
 
@@ -201,7 +188,7 @@ pnpm --dir packages/mcp-server run build
 | POST   | `/api/consumer`          | 注册 consumer 通知地址 `{id, notifyUrl}`                                  |
 | DELETE | `/api/consumer/<id>`     | 注销 consumer                                                             |
 | GET    | `/api/health`            | 健康检查                                                                  |
-| GET    | `/api/notifications`     | 已认证的 WebSocket 唤醒通知连接                                            |
+| GET    | `/api/notifications`     | 已认证的 WebSocket 唤醒通知连接                                           |
 
 发送请求示例：
 
@@ -215,3 +202,19 @@ pnpm --dir packages/mcp-server run build
 ```
 
 多媒体请求可传 `media.fileInfo`（QQ 已上传的 `file_info`）、`media.mediaId`、`media.uri`（`qqbot-media://<id>`）或 `media.url`。`media.url` 由 QQ 侧抓取，代传媒体由 Worker 上传到 QQ。
+
+```bash
+BASE_DOMAIN="qq.example.com"
+curl -X POST \
+  "--header=Authorization: Bearer $HTTP_PSK" \
+  -d @- \
+  "https://$BASE_DOMAIN/api/send" <<EOF
+{
+  "target": {
+    "kind": "user",
+    "openid": "F4D9B85E13EABC522A508A1E84AF7F18"
+  },
+  "content": "你好~👋"
+}
+EOF
+```
