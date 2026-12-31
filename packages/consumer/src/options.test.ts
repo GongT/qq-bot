@@ -15,7 +15,6 @@ const BASE_CONFIG: IConfigData = {
 		['interval', 12],
 		['batch-size', 20],
 		['lease-seconds', 90],
-		['no-tunnel', true],
 		['plugin', ['./config-plugin']],
 	]),
 };
@@ -52,7 +51,6 @@ describe('readOptions', () => {
 		expect(options.intervalMs).toBe(12000);
 		expect(options.batchSize).toBe(20);
 		expect(options.leaseTtlMs).toBe(90000);
-		expect(options.tunnelEnabled).toBe(false);
 	});
 
 	it('配置文件也没有时使用默认值', () => {
@@ -72,8 +70,6 @@ describe('readOptions', () => {
 		expect(options.intervalMs).toBe(30000);
 		expect(options.batchSize).toBe(50);
 		expect(options.leaseTtlMs).toBe(60000);
-		expect(options.tunnelEnabled).toBe(true);
-		expect(options.tunnelPort).toBe(0);
 		expect(options.cursorPath).toBe(resolve('./consumer-cursor.txt'));
 	});
 

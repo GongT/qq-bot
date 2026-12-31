@@ -222,9 +222,9 @@ importers:
       context:
         specifier: 'workspace:'
         version: link:../context
-      execa:
-        specifier: ^10.2.1
-        version: 10.2.1
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
       undici:
         specifier: ^8.14.1
         version: 8.14.1

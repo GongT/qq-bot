@@ -9,7 +9,8 @@
 		"watch": "vite",
 		"deploy": "vite-node scripts/deploy.ts",
 		"typecheck": "tsc -b src",
-		"test": "vitest run"
+		"test": "vitest run",
+		"create-api-token": "node scripts/create-api-token.ts"
 	},
 	"exports": {
 		".": "./index.ts",

@@ -10,7 +10,7 @@ export const SECRETS = ['QQ_SECRET', 'HTTP_PSK', 'QQ_BOT_SECRET', 'WEB_UI_AUTH']
 /* 普通环境变量，将作为 bindings.text() 使用 */
 export const VARS = ['QQ_APP_ID', 'CF_DOMAIN', 'WEB_UI_ENABLED'] as const;
 /* 其他变量，本地使用，不会传给worker */
-export const OPTIONAL = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_EVENTS_DB', 'MEDIA_KV_ID'] as const;
+export const OPTIONAL = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_ZONE_ID', 'CLOUDFLARE_EVENTS_DB', 'MEDIA_KV_ID'] as const;
 
 const optionals: VARS[] = ['CF_DOMAIN', 'QQ_BOT_SECRET', 'WEB_UI_AUTH', 'WEB_UI_ENABLED'];
 

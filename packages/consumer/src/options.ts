@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { resolve } from 'node:path';
 import process from 'node:process';
-import { configBoolean, configNumber, configString, configStringList, type IConfigData } from './config.js';
+import { configNumber, configString, configStringList, type IConfigData } from './config.js';
 import type { IDaemonOptions } from './daemon.js';
 
 type EnvSource = Readonly<Record<string, string | undefined>>;
@@ -25,8 +25,6 @@ export function readOptions(args: IArgsReaderApi, config: IConfigData, env: EnvS
 	const ownerId = pick(args.single(['--owner-id']), configString(config, 'owner-id')) ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
 	const batchSize = parseNumber(pick<string | number>(args.single(['--batch-size']), configNumber(config, 'batch-size')), 50, '批量大小', 1, 500);
 	const leaseSeconds = parseNumber(pick<string | number>(args.single(['--lease-seconds']), configNumber(config, 'lease-seconds')), 60, '租约时长', 5, 3600);
-	const tunnelPort = parseNumber(pick<string | number>(args.single(['--tunnel-port']), configNumber(config, 'tunnel-port')), 0, '通知端口', 0, 65535);
-	const disableTunnel = args.flag(['--no-tunnel']) > 0 || (configBoolean(config, 'no-tunnel') ?? false);
 
 	return {
 		workerUrl: requireValue(pick(args.single(['--worker-url']), env.WORKER_URL, configString(config, 'worker-url')), '--worker-url / WORKER_URL / 配置 worker-url'),
@@ -49,9 +47,6 @@ export function readOptions(args: IArgsReaderApi, config: IConfigData, env: EnvS
 		intervalMs: intervalSeconds * 1000,
 		batchSize,
 		leaseTtlMs: leaseSeconds * 1000,
-		tunnelEnabled: !disableTunnel,
-		tunnelPort,
-		cloudflaredPath: pick(args.single(['--cloudflared']), configString(config, 'cloudflared')),
 	};
 }
 

@@ -35,6 +35,21 @@ pnpm --dir packages/worker exec cf auth login
 | `WEB_UI_AUTH`          | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码`                                                                           |
 | `QQ_BOT_SECRET`        |                    | QQ 平台的 Webhook 签名密钥；一般不需要                                                                                       |
 | `CLOUDFLARE_API_TOKEN` |                    | 可以填入有部署权限的 Cloudflare API Token                                                                                    |
+| `CLOUDFLARE_ACCOUNT_ID` |                    | Cloudflare 账户 ID，可由 `create-api-token --save-env` 自动写入                                                             |
+
+### 生成部署和 consumer 用 API Token
+
+如果需要用 API Token 部署 Worker，或让 consumer 通过 D1 HTTP API 读写队列，可以先生成一个新的 Cloudflare API Token。脚本默认使用 `cf auth login` 的登录态创建，并自动带上部署和 consumer 所需的权限：
+
+```bash
+pnpm --dir packages/worker run create-api-token -- --save-env
+```
+
+- `--save-env` 会把 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID` 写入 `.env.vars`
+- 脚本会输出新 Token，consumer 配置文件的 `cf-api-token` 填写同一个值
+- 加上 `--dry-run` 只验证 Token 权限配置，不实际创建
+- 支持 `--name`、`--expires-on`、`--account-id`、`--zone-id`
+- 生成出的 Token 仅包含 Worker 部署、Workers Routes、D1 读写、KV 读写和账户只读权限，不包含创建新 Token 的权限，因此重复运行脚本时默认仍使用 `cf auth login` 登录态
 
 ## 4. 部署云端程序
 
@@ -87,7 +102,7 @@ cp packages/consumer/config.example.yaml consumer-config.yaml
 
 文件中其他每一项都有中文说明，没有特殊需要保持默认即可。
 
-> 默认会通过 cloudflared 隧道接收新消息到达的通知。没有安装 cloudflared 的话，把 `no-tunnel` 改成 `true`，程序就会按 `interval`（默认 30 秒）定时检查新消息，不影响正常使用。想安装 cloudflared 可以从 [Cloudflare 官方页面](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) 下载。
+> 本地程序会按 `interval`（默认 30 秒）定时轮询 D1 中的新消息，不需要额外的隧道、公网 IP 或本地端口转发。
 
 ### 3. 启动程序
 
@@ -140,9 +155,8 @@ pnpm --dir packages/mcp-server run build
 ## 遇到问题怎么办
 
 - **提示“缺少配置”**：检查 `consumer-config.yaml` 中的必填项是否都已填写，或命令行参数是否拼写正确。
-- **提示找不到 cloudflared**：安装 cloudflared，或者在配置文件中把 `no-tunnel` 设为 `true`。
 - **QQ 平台设置 Webhook 时提示验证失败**：确认 `CF_DOMAIN` 填写正确、部署成功，并且 `https://你的CF_DOMAIN/api/health` 可以正常打开。
-- **消息没有显示出来**：确认本地程序仍在运行；使用 `no-tunnel: true` 时，新消息最多需要等待 `interval` 秒才会被读取。
+- **消息没有显示出来**：确认本地程序仍在运行；新消息最多需要等待 `interval` 秒才会被读取。
 - **配置文件格式写错**：配置文件使用 YAML 格式，冒号后面要有一个空格，缩进要用空格而不能用 Tab；也可以把同样的内容保存成 `.json` 文件使用。
 
 ## HTTP 接口说明

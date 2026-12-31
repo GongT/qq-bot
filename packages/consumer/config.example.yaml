@@ -49,15 +49,8 @@ batch-size: 50
 # 每条消息的处理租约时长, 单位秒, 默认 60, 可填 5~3600
 lease-seconds: 60
 
-# 设为 true 时不启动 cloudflared 隧道, 只按 interval 定时检查新消息; 默认 false
-# 没有安装 cloudflared 时请设为 true
-no-tunnel: false
 
-# 本地接收通知的端口, 默认 0 表示自动选择; 一般不需要修改
-tunnel-port: 0
 
-# cloudflared 可执行文件的路径; 不填则使用系统 PATH 中的 cloudflared
-# cloudflared: /usr/local/bin/cloudflared
 
 # 要加载的功能插件, 每个实例至少一个; 路径相对于运行命令时所在的目录
 # 配置后, 命令行上的 --plugin 会覆盖这里的列表

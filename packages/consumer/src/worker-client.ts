@@ -71,18 +71,6 @@ export class WorkerClient {
 		return response;
 	}
 
-	async registerConsumer(id: string, notifyUrl: string): Promise<void> {
-		await this.requestJson('/api/consumer', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ id, notifyUrl }),
-		});
-	}
-
-	async unregisterConsumer(id: string): Promise<void> {
-		await this.requestJson(`/api/consumer/${encodeURIComponent(id)}`, { method: 'DELETE' });
-	}
-
 	private async requestJson<T = Record<string, unknown>>(path: string, init: RequestInit): Promise<T> {
 		const headers = new Headers(init.headers);
 		headers.set('authorization', `Bearer ${this.options.psk}`);

@@ -42,19 +42,4 @@ describe('WorkerClient', () => {
 		await expect(client.downloadMedia('id1')).rejects.toMatchObject({ status: 404 });
 		await expect(client.sendText({ kind: 'user', openid: 'u1' }, 'x')).rejects.toThrow(/Worker 请求失败/);
 	});
-
-	it('注册与注销 consumer 通知地址', async () => {
-		const calls: Array<{ url: string; init: RequestInit }> = [];
-		const fetchMock = vi.fn(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-			calls.push({ url: String(input), init: init ?? {} });
-			return new Response(JSON.stringify({ ok: true }));
-		});
-		const client = new WorkerClient({ baseUrl: 'https://worker.example.com', psk: 'psk', fetch: fetchMock as unknown as FetchLike });
-		await client.registerConsumer('c1', 'https://tunnel.example.com/notify');
-		await client.unregisterConsumer('c1');
-		expect(calls[0].url).toBe('https://worker.example.com/api/consumer');
-		expect(JSON.parse(String(calls[0].init.body))).toEqual({ id: 'c1', notifyUrl: 'https://tunnel.example.com/notify' });
-		expect(calls[1].url).toBe('https://worker.example.com/api/consumer/c1');
-		expect(calls[1].init.method).toBe('DELETE');
-	});
 });

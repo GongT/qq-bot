@@ -6,3 +6,4 @@ packages/worker/.cloudflare
 .home/
 *.temp
 .pnpm-store
+packages/consumer/config.yaml

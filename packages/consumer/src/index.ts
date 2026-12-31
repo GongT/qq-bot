@@ -12,7 +12,6 @@ import { Plugin } from './plugin.js';
 
 const ARGUMENTS: Record<string, { readonly flag: boolean; readonly description: string }> = {
 	'--config': { flag: false, description: '配置文件路径(YAML 或 JSON)，命令行参数优先级最高' },
-	'--no-tunnel': { flag: true, description: '不使用隧道(cloudflared)，仅轮询' },
 	'--interval': { flag: false, description: '轮询间隔，单位秒' },
 	'--plugin': { flag: false, description: '加载客户端实现（至少一个）' },
 	'--worker-url': { flag: false, description: 'Worker 地址' },
@@ -25,8 +24,6 @@ const ARGUMENTS: Record<string, { readonly flag: boolean; readonly description: 
 	'--owner-id': { flag: false, description: '实例标识，默认自动生成' },
 	'--batch-size': { flag: false, description: '每次读取的事件数，默认 50' },
 	'--lease-seconds': { flag: false, description: '租约时长，单位秒，默认 60' },
-	'--tunnel-port': { flag: false, description: '本地通知服务监听端口，0 表示随机' },
-	'--cloudflared': { flag: false, description: 'cloudflared 可执行文件路径' },
 };
 
 const CONFIG_KEYS = new Set(

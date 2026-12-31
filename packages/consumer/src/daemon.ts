@@ -1,4 +1,4 @@
-import { convertCaughtError, EnhancedAsyncDisposable, type IDisposable } from '@idlebox/common';
+import { EnhancedAsyncDisposable, type IDisposable } from '@idlebox/common';
 import { logger } from '@idlebox/cli';
 import type { IEventHandler } from 'context';
 import { CursorStore } from './cursor.js';
@@ -6,7 +6,6 @@ import { D1Client } from './d1.js';
 import { createFetch, type FetchLike } from './fetch.js';
 import { LeaseManager } from './lease.js';
 import { EventPoller } from './poller.js';
-import { CloudflaredTunnel } from './tunnel.js';
 import { WorkerClient } from './worker-client.js';
 
 export interface IDaemonOptions {
@@ -21,9 +20,6 @@ export interface IDaemonOptions {
 	readonly intervalMs: number;
 	readonly batchSize: number;
 	readonly leaseTtlMs: number;
-	readonly tunnelEnabled: boolean;
-	readonly tunnelPort: number;
-	readonly cloudflaredPath?: string;
 }
 
 export class Daemon extends EnhancedAsyncDisposable {
@@ -32,7 +28,6 @@ export class Daemon extends EnhancedAsyncDisposable {
 	public readonly d1: D1Client;
 	private readonly handlers: IEventHandler[] = [];
 	private readonly poller: EventPoller;
-	private readonly tunnel: CloudflaredTunnel | undefined;
 	private started = false;
 
 	constructor(private readonly options: IDaemonOptions) {
@@ -63,17 +58,6 @@ export class Daemon extends EnhancedAsyncDisposable {
 			leaseTtlMs: options.leaseTtlMs,
 		});
 		this._register(this.poller);
-
-		if (options.tunnelEnabled) {
-			this.tunnel = new CloudflaredTunnel({
-				port: options.tunnelPort,
-				onNotify: () => this.poller.wake(),
-				registerNotifyUrl: (url) => this.workerClient.registerConsumer(options.ownerId, url),
-				unregister: () => this.workerClient.unregisterConsumer(options.ownerId),
-				cloudflaredPath: options.cloudflaredPath,
-			});
-			this._register(this.tunnel);
-		}
 	}
 
 	addEventHandler(handler: IEventHandler): IDisposable {
@@ -94,23 +78,6 @@ export class Daemon extends EnhancedAsyncDisposable {
 		await this.workerClient.health();
 		this.poller.start();
 
-		if (this.tunnel) {
-			try {
-				const notifyUrl = await this.tunnel.start();
-				// Worker 只向最近活跃的 consumer 推送通知，这里定期续期注册
-				const heartbeat = setInterval(
-					() => {
-						this.workerClient.registerConsumer(this.options.ownerId, notifyUrl).catch((error: unknown) => {
-							logger.warn`consumer: 刷新通知地址注册失败 ${convertCaughtError(error)}`;
-						});
-					},
-					5 * 60 * 1000,
-				);
-				this._register({ dispose: () => clearInterval(heartbeat) });
-			} catch (error: unknown) {
-				logger.warn`consumer: cloudflared 隧道启动失败，继续仅轮询 ${error instanceof Error ? error.message : String(error)}`;
-			}
-		}
 		logger.info`consumer: 事件轮询已启动 owner<${this.options.ownerId}> interval<${this.options.intervalMs}ms>`;
 	}
 }

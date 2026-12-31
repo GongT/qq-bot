@@ -21,10 +21,10 @@ describe('readConfigFile', () => {
 	});
 
 	it('读取 JSON 配置并把驼峰键名转成命令行写法', async () => {
-		const file = await tempFile('config.json', JSON.stringify({ workerUrl: 'https://example.com', noTunnel: true }));
+		const file = await tempFile('config.json', JSON.stringify({ workerUrl: 'https://example.com', enabled: true }));
 		const config = await readConfigFile(file);
 		expect(configString(config, 'worker-url')).toBe('https://example.com');
-		expect(configBoolean(config, 'no-tunnel')).toBe(true);
+		expect(configBoolean(config, 'enabled')).toBe(true);
 	});
 
 	it('空配置和空值视为没有配置', async () => {

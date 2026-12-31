@@ -21,7 +21,7 @@ export default defineConfig({
 		outDir: 'lib',
 		emptyOutDir: true,
 		rollupOptions: {
-			external: [/^node:/, '@idlebox/cli', '@idlebox/common', '@idlebox/node', 'context', 'execa', 'undici', 'yaml'],
+			external: [/^node:/, '@idlebox/cli', '@idlebox/common', '@idlebox/node', 'context', 'undici', 'yaml'],
 		},
 	},
 });
