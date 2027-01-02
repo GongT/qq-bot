@@ -51,17 +51,18 @@ describe('QQBotSDK', () => {
 		await expect(sdk.sendText({ kind: 'group', openid: 'g' }, 'x')).rejects.toMatchObject({ status: 400, code: 22009 });
 	});
 
-	it('上传二进制媒体为 multipart', async () => {
+	it('以 Base64 JSON 上传二进制媒体', async () => {
 		const calls: ICall[] = [];
 		const sdk = makeSdk(() => new Response(JSON.stringify({ file_info: 'INFO', ttl: 3600 })), calls);
 		const result = await sdk.uploadMedia({ kind: 'group', openid: 'g' }, new Blob(['png-bytes'], { type: 'image/png' }), { filename: 'a.png' });
 		expect(result.file_info).toBe('INFO');
 		expect(calls[0].url).toBe('https://api.example.com/v2/groups/g/files');
-		const form = calls[0].body as FormData;
-		expect(form).toBeInstanceOf(FormData);
-		expect(form.get('file_type')).toBe('1');
-		expect(form.get('srv_send_msg')).toBe('false');
-		expect((form.get('file') as File).name).toBe('a.png');
+		expect(calls[0].headers.get('content-type')).toBe('application/json');
+		expect(JSON.parse(String(calls[0].body))).toEqual({
+			file_type: 1,
+			srv_send_msg: false,
+			file_data: 'cG5nLWJ5dGVz',
+		});
 	});
 
 	it('通过 URL 上传媒体并推断视频类型', async () => {

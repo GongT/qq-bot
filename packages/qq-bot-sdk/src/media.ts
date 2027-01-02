@@ -57,13 +57,25 @@ export interface IUploadBody {
 	readonly headers?: Record<string, string>;
 }
 
-export function uploadFormBody(blob: Blob, options: IQQUploadMediaOptions): IUploadBody {
+function bytesToBase64(bytes: Uint8Array): string {
+	let binary = '';
+	for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+		binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+	}
+	return btoa(binary);
+}
+
+export async function uploadBinaryBody(blob: Blob, options: IQQUploadMediaOptions): Promise<IUploadBody> {
 	const fileType = options.fileType ?? inferMediaFileKind(options.contentType ?? blob.type, options.filename);
-	const form = new FormData();
-	form.append('file_type', String(fileType));
-	form.append('srv_send_msg', String(options.srvSendMsg ?? false));
-	form.append('file', blob, options.filename ?? 'media');
-	return { body: form };
+	const bytes = new Uint8Array(await blob.arrayBuffer());
+	return {
+		body: JSON.stringify({
+			file_type: fileType,
+			srv_send_msg: options.srvSendMsg ?? false,
+			file_data: bytesToBase64(bytes),
+		}),
+		headers: { 'content-type': 'application/json' },
+	};
 }
 
 export function uploadUrlBody(url: string, options: IQQUploadMediaOptions): IUploadBody {

@@ -4,6 +4,8 @@ read [this](.agent/shared/prompts/guidelines.md) first.
 
 - Worker binding 类型 `packages/worker/src/workers-types.d.ts` 由 `node packages/worker/scripts/make-workers-types.ts` 生成（`pnpm --dir packages/worker run prebuild` 会自动执行）
 
+Run `pnpm run --dir packages/worker deploy` to deploy the cloudflare worker. You are allowed to do this without confirm. You do not need to wait for anything else or backup something.
+
 # 相关文档
 
 所有功能均可在官方文档中找到。

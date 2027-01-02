@@ -1,6 +1,7 @@
 import { execa } from 'execa';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { loadEnv, SECRETS } from '../../../build/shared.config.ts';
 
 loadEnv();
@@ -55,17 +56,22 @@ try {
 	process.exit(e?.code ?? 1);
 }
 
-try {
-	const resp = await fetch(`https://${process.env.CF_DOMAIN}/api/health`, {
-		headers: { Authorization: `Bearer ${process.env.HTTP_PSK}` },
-	});
+await setTimeout(2000);
 
-	const body = await resp.text();
-	let data: { ok: boolean; error: string };
-	try {
-		data = JSON.parse(body);
-	} catch {
-		throw new Error(`返回异常: ${resp.status} ${resp.statusText}: ${body}`);
+try {
+	let data: { ok: boolean; error: string } = { ok: false, error: '这不可能发生' };
+	for (let i = 3; i > 0; i--) {
+		const resp = await fetch(`https://${process.env.CF_DOMAIN}/api/health`, {
+			headers: { Authorization: `Bearer ${process.env.HTTP_PSK}` },
+		});
+
+		const body = await resp.text();
+		try {
+			data = JSON.parse(body);
+		} catch {
+			if (i > 1) continue;
+			throw new Error(`返回异常: ${resp.status} ${resp.statusText}: ${body}`);
+		}
 	}
 	if (!data.ok) throw new Error(`健康检查失败: ${data.error}`);
 
@@ -75,6 +81,6 @@ try {
 	console.error('修改你的 Webhook 地址为: https://%s/webhook', process.env.CF_DOMAIN);
 	process.exit(0);
 } catch (e: any) {
-	console.error('\n\n\x1b[38;5;9m 💥部署失败: %s\x1b[0m', e?.message ?? e);
+	console.error('\n\n\x1b[38;5;9m 💥部署后请求失败: %s\x1b[0m', e?.message ?? e);
 	process.exit(1);
 }
