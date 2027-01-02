@@ -8,12 +8,12 @@ import type {
 	IMessageTarget,
 	IPluginContext,
 	ISendResult,
-	IUploadMediaOptions,
 	IUploadedMedia,
+	IUploadMediaOptions,
 } from 'context';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 import type { Daemon } from './daemon.js';
 
 export class PluginContext implements IPluginContext {
@@ -50,6 +50,10 @@ export class PluginContext implements IPluginContext {
 
 	async sendMedia(target: IMessageTarget, media: IMediaReference, options?: IMessageOptions): Promise<ISendResult> {
 		return this.workerResult(this.driver.workerClient.sendMedia(target, media, options ?? {}));
+	}
+
+	async sendMarkdown(target: IMessageTarget, content: string, options?: IMessageOptions & IMessageMarkdownOptions): Promise<ISendResult> {
+		return this.workerResult(this.driver.workerClient.sendMarkdown(target, content, options ?? {}));
 	}
 
 	private async workerResult(promise: Promise<Record<string, unknown>>): Promise<ISendResult> {

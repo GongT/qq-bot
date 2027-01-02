@@ -31,6 +31,7 @@ pnpm --dir packages/worker exec cf auth login
 | `QQ_SECRET`             | *                  | QQ 机器人的 AppSecret，在 QQ 开放平台查看                       |
 | `CF_DOMAIN`             |                    | 机器人使用的域名，形式如 `qq.example.com`                       |
 | `HTTP_PSK`              | *                  | 发送消息用的口令                                                |
+| `ADMIN_OPENID`          |                    | 发送消息未指定 openid 时使用的默认值                            |
 | `WEB_UI_ENABLED`        |                    | 填 `true` 开启网页管理界面，默认不开启                          |
 | `WEB_UI_AUTH`           | 开启网页界面时必填 | 登录网页界面用的用户名和密码，格式为 `用户名:密码`              |
 | `QQ_BOT_SECRET`         |                    | QQ 平台的 Webhook 签名密钥；一般不需要                          |
@@ -58,6 +59,8 @@ pnpm --dir packages/worker run create-api-token -- --save-env
 ```bash
 pnpm --dir packages/worker run deploy
 ```
+
+部署前会自动编译 QQ SDK，确保 Worker 使用最新代码。
 
 首次部署会自动创建所需的 Cloudflare 数据库、 KV 命名空间。
 
@@ -176,9 +179,11 @@ pnpm --dir packages/mcp-server run build
 
 所有接口强制 HTTPS。
 
+通过 `errorResponse` 返回的 JSON 错误包含 `error` 和 `_stack_` 字段；堆栈不可用时 `_stack_` 为 `null`。堆栈可能暴露内部实现信息。
+
 | 方法   | 路径                     | 说明                                                                      |
 | ------ | ------------------------ | ------------------------------------------------------------------------- |
-| POST   | `/api/send`              | 发送文本/多媒体消息到群或好友                                             |
+| GET/POST | `/api/send`            | 发送消息到群或好友，GET 仅支持文本                                        |
 | POST   | `/api/media`             | 上传代传媒体（multipart 字段 `file`），返回 `url` 与 `qqbot-media://<id>` |
 | GET    | `/media/<id>`            | 通过暴露的 URL 下载代传媒体（无需 PSK，ID 随机）                          |
 | DELETE | `/api/media/<id>`        | 删除代传媒体                                                              |
@@ -194,12 +199,15 @@ pnpm --dir packages/mcp-server run build
 
 ```json
 {
-  "target": { "kind": "group", "openid": "GROUP_OPENID" },
+  "kind": "group",
+  "openid": "GROUP_OPENID",
   "content": "hello",
   "msgId": "可选，被动回复的原消息 ID",
   "msgSeq": 1
 }
 ```
+
+`kind` 必须为 `group` 或 `user`。省略 `openid` 时使用 `ADMIN_OPENID`，未配置则返回错误。GET 使用查询参数 `kind`、`openid` 和 `content`（也接受 `conetnt`），例如 `GET /api/send?kind=user&content=hello`。GET 请求会发送消息，请避免预取或缓存。
 
 多媒体请求可传 `media.fileInfo`（QQ 已上传的 `file_info`）、`media.mediaId`、`media.uri`（`qqbot-media://<id>`）或 `media.url`。`media.url` 由 QQ 侧抓取，代传媒体由 Worker 上传到 QQ。
 
@@ -210,10 +218,8 @@ curl -X POST \
   -d @- \
   "https://$BASE_DOMAIN/api/send" <<EOF
 {
-  "target": {
-    "kind": "user",
-    "openid": "F4D9B85E13EABC522A508A1E84AF7F18"
-  },
+  "kind": "user",
+  "openid": "F4D9B85E13EABC522A508A1E84AF7F18",
   "content": "你好~👋"
 }
 EOF

@@ -82,8 +82,14 @@ describe('WebUI 页面交互', () => {
 
 		const sendCall = fetchMock.mock.calls.find((call) => String(call[0]) === '/api/send') as unknown as [string, RequestInit];
 		expect(sendCall).toBeTruthy();
-		expect(JSON.parse(String(sendCall[1].body))).toEqual({ target: { kind: 'user', openid: 'u1' }, content: '你好' });
+		expect(JSON.parse(String(sendCall[1].body))).toEqual({ kind: 'user', openid: 'u1', content: '你好' });
 		expect(window.document.getElementById('send-result')?.textContent).toContain('m1');
+
+		(window.document.getElementById('target-openid') as HTMLInputElement).value = '';
+		form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+		await window.happyDOM.waitUntilComplete();
+		const sendCalls = fetchMock.mock.calls.filter((call) => String(call[0]) === '/api/send');
+		expect(JSON.parse(String(sendCalls[1][1]?.body))).toEqual({ kind: 'user', content: '你好' });
 	});
 
 	it('加载并显示 Webhook 握手记录参数', async () => {

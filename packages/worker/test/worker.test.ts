@@ -2,6 +2,7 @@ import { QQBotSignature } from '@gongt/qq-bot-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleFetch, handleScheduled } from '../src/app.js';
 import { ensureSchema, insertEvent } from '../src/db.js';
+import { errorResponse } from '../src/responses.js';
 import { createTestContext, createTestEnv } from './helpers.js';
 
 const TOKEN_URL = 'https://bots.qq.com/app/getAppAccessToken';
@@ -28,6 +29,30 @@ function webhookRequest(body: unknown, secret: string, timestamp = '1720000000',
 		body: text,
 	});
 }
+
+describe('Worker 错误响应', () => {
+	it('返回错误消息和原始堆栈，堆栈不可用时返回 null', async () => {
+		const error = new Error('测试错误');
+		const response = errorResponse(400, error);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({ ok: false, error: '测试错误', _stack_: error.stack });
+
+		error.stack = undefined;
+		expect(await errorResponse(500, error).json()).toEqual({ ok: false, error: '测试错误', _stack_: null });
+	});
+
+	it('接口返回构造的错误和捕获到的原始堆栈', async () => {
+		const env = createTestEnv();
+		const ctx = createTestContext();
+		const invalid = await handleFetch(jsonRequest('https://bot.example.com/api/send', 'POST', []), env, ctx);
+		expect(invalid.status).toBe(400);
+		expect(await invalid.json()).toMatchObject({ ok: false, error: '发送请求体无效', _stack_: expect.stringContaining('发送请求体无效') });
+
+		const caught = await handleFetch(jsonRequest('https://bot.example.com/api/send?kind=user&content=hi'), env, ctx);
+		expect(caught.status).toBe(400);
+		expect(await caught.json()).toMatchObject({ ok: false, error: 'openid 不能为空', _stack_: expect.stringContaining('parseTarget') });
+	});
+});
 
 describe('Worker 认证与页面', () => {
 	it('强制 HTTPS 并要求预共享密钥', async () => {
@@ -300,7 +325,8 @@ describe('Worker 消息发送与代传媒体', () => {
 		);
 		const response = await handleFetch(
 			jsonRequest('https://bot.example.com/api/send', 'POST', {
-				target: { kind: 'group', openid: 'g1' },
+				kind: 'group',
+				openid: 'g1',
 				content: 'hello',
 				msgId: 'source-1',
 				msgSeq: 1,
@@ -311,6 +337,80 @@ describe('Worker 消息发送与代传媒体', () => {
 		expect(response.status).toBe(200);
 		expect(calls[0].url).toBe('https://api.sgroup.qq.com/v2/groups/g1/messages');
 		expect(JSON.parse(calls[0].body)).toEqual({ msg_id: 'source-1', msg_seq: 1, content: 'hello', msg_type: 0 });
+	});
+
+	it('发送 Markdown 消息到好友', async () => {
+		const calls: Array<{ url: string; body: string }> = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (url === TOKEN_URL) return new Response(JSON.stringify({ access_token: 'ACCESS', expires_in: 7200 }));
+				calls.push({ url, body: String(init?.body) });
+				return new Response(JSON.stringify({ id: 'm1' }));
+			}),
+		);
+
+		const response = await handleFetch(
+			jsonRequest('https://bot.example.com/api/send', 'POST', { kind: 'user', openid: 'u1', markdown: '**你好**', msgId: 'source-1' }),
+			createTestEnv(),
+			createTestContext(),
+		);
+		expect(response.status).toBe(200);
+		expect(calls[0].url).toBe('https://api.sgroup.qq.com/v2/users/u1/messages');
+		expect(JSON.parse(calls[0].body)).toEqual({ msg_id: 'source-1', msg_type: 2, markdown: { content: '**你好**' } });
+	});
+
+	it('GET 与 POST 在省略 openid 时使用 ADMIN_OPENID，并支持显式目标', async () => {
+		const env = createTestEnv({ ADMIN_OPENID: 'admin-1' });
+		const ctx = createTestContext();
+		const calls: Array<{ url: string; body: string }> = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (url === TOKEN_URL) return new Response(JSON.stringify({ access_token: 'ACCESS', expires_in: 7200 }));
+				calls.push({ url, body: String(init?.body) });
+				return new Response(JSON.stringify({ id: 'm1' }));
+			}),
+		);
+
+		const get = await handleFetch(jsonRequest('https://bot.example.com/api/send?kind=user&conetnt=hello%20world'), env, ctx);
+		expect(get.status).toBe(200);
+		expect(get.headers.get('cache-control')).toBe('no-store');
+		expect(calls[0].url).toBe('https://api.sgroup.qq.com/v2/users/admin-1/messages');
+		expect(JSON.parse(calls[0].body)).toMatchObject({ content: 'hello world' });
+
+		const explicit = await handleFetch(jsonRequest('https://bot.example.com/api/send?kind=group&openid=g2&content=hi'), env, ctx);
+		expect(explicit.status).toBe(200);
+		expect(calls[1].url).toBe('https://api.sgroup.qq.com/v2/groups/g2/messages');
+		expect(JSON.parse(calls[1].body)).toMatchObject({ content: 'hi' });
+
+		const post = await handleFetch(jsonRequest('https://bot.example.com/api/send', 'POST', { kind: 'user', content: 'post' }), env, ctx);
+		expect(post.status).toBe(200);
+		expect(calls[2].url).toBe('https://api.sgroup.qq.com/v2/users/admin-1/messages');
+		expect(JSON.parse(calls[2].body)).toMatchObject({ content: 'post' });
+
+		const empty = await handleFetch(jsonRequest('https://bot.example.com/api/send?kind=user&openid=&content=hi'), env, ctx);
+		expect(empty.status).toBe(400);
+		expect(empty.headers.get('cache-control')).toBe('no-store');
+		expect(calls).toHaveLength(3);
+	});
+
+	it('拒绝未认证和缺少必要发送参数的请求', async () => {
+		const env = createTestEnv();
+		const ctx = createTestContext();
+		expect((await handleFetch(new Request('https://bot.example.com/api/send?kind=user&openid=u1&content=hi'), env, ctx)).status).toBe(401);
+		for (const request of [
+			jsonRequest('https://bot.example.com/api/send?kind=user&content=hi'),
+			jsonRequest('https://bot.example.com/api/send?kind=user&openid=&content=hi'),
+			jsonRequest('https://bot.example.com/api/send?openid=u1&content=hi'),
+			jsonRequest('https://bot.example.com/api/send?kind=user&openid=u1'),
+			jsonRequest('https://bot.example.com/api/send', 'POST', { kind: 'user', content: 'hi' }),
+			jsonRequest('https://bot.example.com/api/send', 'POST', []),
+		]) {
+			expect((await handleFetch(request, env, ctx)).status).toBe(400);
+		}
 	});
 
 	it('上传媒体后通过 qqbot-media:// 引用发送，并可通过暴露 URL 下载', async () => {
@@ -350,7 +450,8 @@ describe('Worker 消息发送与代传媒体', () => {
 		);
 		const send = await handleFetch(
 			jsonRequest('https://bot.example.com/api/send', 'POST', {
-				target: { kind: 'user', openid: 'u1' },
+				kind: 'user',
+				openid: 'u1',
 				media: { uri: info.uri },
 			}),
 			env,

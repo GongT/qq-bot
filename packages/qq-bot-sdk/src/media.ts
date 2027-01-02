@@ -48,6 +48,10 @@ export function buildMediaMessage(fileInfo: string, common: IQQMessageCommon = {
 	return { ...common, msg_type: 7, media: { file_info: fileInfo } };
 }
 
+export function buildMarkdownMessage(content: string, common: IQQMessageCommon = {}, media_verify?: boolean): IQQMessage {
+	return { ...common, msg_type: 2, markdown: { content, force_verify_image_resource: media_verify } };
+}
+
 export interface IUploadBody {
 	readonly body: RequestInit['body'];
 	readonly headers?: Record<string, string>;

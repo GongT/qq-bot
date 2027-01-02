@@ -5,6 +5,7 @@ export interface IWorkerEnv {
 	readonly CF_DOMAIN: string;
 	/** 通过 Authorization 头或 ?psk= 传递的预共享密钥 */
 	readonly HTTP_PSK?: string;
+	readonly ADMIN_OPENID?: string;
 	readonly WEB_UI_ENABLED?: string;
 	readonly WEB_UI_AUTH?: string;
 	readonly EVENTS_DB: D1Database;

@@ -160,12 +160,11 @@ async function verifySignature() {
 
 async function sendForm(event) {
 	event.preventDefault();
-	const target = {
+	const payload = {
 		kind: $('target-kind').value,
-		openid: $('target-openid').value.trim(),
+		openid: $('target-openid').value.trim() || undefined,
 	};
 	const kind = $('message-kind').value;
-	const payload = { target };
 	if (kind === 'text') {
 		payload.content = $('content').value;
 	} else {
@@ -252,7 +251,7 @@ export function renderUiPage(): string {
 <form id="send-form">
 <div class="row">
 	<label>目标 <select id="target-kind"><option value="group">群聊</option><option value="user">好友</option></select></label>
-	<input id="target-openid" required placeholder="openid">
+	<input id="target-openid" placeholder="openid (默认使用 ADMIN_OPENID)">
 	<label>类型 <select id="message-kind"><option value="text">文本</option><option value="media">媒体</option></select></label>
 </div>
 <textarea id="content" placeholder="文本内容"></textarea>

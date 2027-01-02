@@ -48,8 +48,9 @@ async function cachedGetKvId(name: string) {
 try {
 	await doit`cf deploy --secrets-file ${envVarFile} --force`;
 
-	console.error('部署完成');
+	console.error('部署命令完成');
 } catch (e: any) {
+	console.error(e);
 	console.error('\n\n\x1b[38;5;9m 💥部署失败!\x1b[0m');
 	process.exit(e?.code ?? 1);
 }

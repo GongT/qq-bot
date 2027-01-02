@@ -15,7 +15,8 @@ describe('WorkerClient', () => {
 		expect(calls[0].url).toBe('https://worker.example.com/api/send');
 		expect(new Headers(calls[0].init.headers).get('authorization')).toBe('Bearer psk');
 		expect(JSON.parse(String(calls[0].init.body))).toEqual({
-			target: { kind: 'group', openid: 'g1' },
+			kind: 'group',
+			openid: 'g1',
 			content: '你好',
 			msgId: 'src',
 			msgSeq: 2,

@@ -1,6 +1,6 @@
 import type { IMyLogger } from '@idlebox/logger';
 import { QQBotApiError } from './errors.js';
-import { assertUploadResult, buildMediaMessage, buildTextMessage, messageTargetPath, uploadFormBody, uploadUrlBody } from './media.js';
+import { assertUploadResult, buildMarkdownMessage, buildMediaMessage, buildTextMessage, messageTargetPath, uploadFormBody, uploadUrlBody } from './media.js';
 import { AccessTokenManager, defaultFetch, type FetchLike } from './token.js';
 import type { IQQFileUploadResult, IQQMessage, IQQMessageCommon, IQQTarget, IQQUploadMediaOptions } from './types.js';
 import { QQBotWebhook, type IQQWebhookOptions } from './webhook.js';
@@ -103,6 +103,10 @@ export class QQBotSDK {
 		return this.sendMessage(target, buildMediaMessage(fileInfo, common));
 	}
 
+	async sendMarkdown(target: IQQTarget, content: string, common: IQQMessageCommon = {}, media_verify?: boolean) {
+		return this.sendMessage(target, buildMarkdownMessage(content, common, media_verify));
+	}
+
 	/** 上传本地二进制媒体到 QQ，返回可在消息中引用的 file_info */
 	async uploadMedia(target: IQQTarget, blob: Blob, options: IQQUploadMediaOptions = {}): Promise<IQQFileUploadResult> {
 		const upload = uploadFormBody(blob, options);
@@ -140,14 +144,15 @@ export class QQBotSDK {
 }
 
 export { QQBotApiError, QQBotTokenError } from './errors.js';
-export { QQBotSignature } from './tools/sign.js';
-export { AccessTokenManager } from './token.js';
-export { QQBotWebhook } from './webhook.js';
-export type { IQQWebhookEvent, IQQWebhookOptions } from './webhook.js';
 export {
+	buildMarkdownMessage,
 	buildMediaMessage,
 	buildTextMessage,
 	inferMediaFileKind,
 	messageTargetPath,
 } from './media.js';
+export { AccessTokenManager } from './token.js';
+export { QQBotSignature } from './tools/sign.js';
 export type * from './types.js';
+export { QQBotWebhook } from './webhook.js';
+export type { IQQWebhookEvent, IQQWebhookOptions } from './webhook.js';

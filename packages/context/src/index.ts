@@ -806,6 +806,10 @@ export interface IMessageOptions {
 	readonly msgSeq?: number;
 }
 
+export interface IMessageMarkdownOptions {
+	readonly forceVerify?: boolean;
+}
+
 export interface IUploadMediaOptions {
 	readonly filename?: string;
 	readonly contentType?: string;
@@ -862,4 +866,9 @@ export interface IPluginContext {
 	 * 发送多媒体消息，media 可以是代传媒体引用、QQ file_info 或 URL
 	 */
 	sendMedia(target: IMessageTarget, media: IMediaReference, options?: IMessageOptions): Promise<ISendResult>;
+
+	/**
+	 * 发送 Markdown 消息
+	 */
+	sendMarkdown(target: IMessageTarget, content: string, options?: IMessageOptions & IMessageMarkdownOptions): Promise<ISendResult>;
 }

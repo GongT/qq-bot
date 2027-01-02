@@ -1,4 +1,5 @@
 import { QQBotApiError, QQBotSignature } from '@gongt/qq-bot-sdk';
+import { convertCaughtError } from '@idlebox/common';
 import { authenticate, hasValidBasicAuth } from './auth.js';
 import {
 	cleanupExpired,
@@ -13,7 +14,7 @@ import {
 	retryEvent,
 	upsertConsumer,
 } from './db.js';
-import { isWebUiEnabled, type IWorkerEnv, type IWorkerExecutionContext, webhookSecret } from './env.js';
+import { isWebUiEnabled, webhookSecret, type IWorkerEnv, type IWorkerExecutionContext } from './env.js';
 import { cleanupExpiredMedia, mediaResponse, readStoredMedia, removeMedia, storeUploadedMedia } from './media-service.js';
 import { notificationHub } from './notification-hub.js';
 import { notifyConsumers } from './notifications.js';
@@ -48,10 +49,6 @@ async function readJson(request: Request): Promise<unknown> {
 function errorStatus(error: unknown): number {
 	if (error instanceof QQBotApiError) return 502;
 	return 400;
-}
-
-function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 function isRecordValue(value: unknown): value is Record<string, unknown> {
@@ -168,9 +165,10 @@ export async function handleWebhookRequest(request: Request, env: IWorkerEnv, ct
 		}
 		return response;
 	} catch (error: unknown) {
-		const message = errorMessage(error);
+		const caughtError = convertCaughtError(error);
+		const message = caughtError.message;
 		console.error('webhook: 握手/事件处理异常', error);
-		const response = errorResponse(500, message);
+		const response = errorResponse(500, caughtError);
 		if (method === 'POST') {
 			await insertWebhookHandshake(env.EVENTS_DB, {
 				method,
@@ -198,12 +196,22 @@ export async function handleWebhookRequest(request: Request, env: IWorkerEnv, ct
 
 async function handleSend(request: Request, env: IWorkerEnv): Promise<Response> {
 	try {
-		const input = (await readJson(request)) as ISendMessageInput;
-		if (!input || typeof input !== 'object') return errorResponse(400, '发送请求体无效');
-		const result = await sendMessage(env, input);
+		let input: unknown;
+		if (request.method === 'GET') {
+			const params = new URL(request.url).searchParams;
+			input = {
+				kind: params.get('kind') ?? undefined,
+				openid: params.get('openid') ?? undefined,
+				content: params.get('content') ?? params.get('conetnt') ?? undefined,
+			};
+		} else {
+			input = await readJson(request);
+		}
+		if (!isRecordValue(input)) return errorResponse(400, new Error('发送请求体无效'));
+		const result = await sendMessage(env, input as ISendMessageInput);
 		return jsonResponse({ ok: true, data: result });
 	} catch (error: unknown) {
-		return errorResponse(errorStatus(error), errorMessage(error));
+		return errorResponse(errorStatus(error), convertCaughtError(error));
 	}
 }
 
@@ -211,7 +219,7 @@ async function handleMediaUpload(request: Request, env: IWorkerEnv): Promise<Res
 	try {
 		const form = await request.formData();
 		const file = form.get('file');
-		if (!(file instanceof Blob)) return errorResponse(400, '缺少 file 字段');
+		if (!(file instanceof Blob)) return errorResponse(400, new Error('缺少 file 字段'));
 		const filename = form.get('filename');
 		const contentType = form.get('contentType');
 		const stored = await storeUploadedMedia(
@@ -222,13 +230,13 @@ async function handleMediaUpload(request: Request, env: IWorkerEnv): Promise<Res
 		);
 		return jsonResponse({ ok: true, data: stored }, 201);
 	} catch (error: unknown) {
-		return errorResponse(400, errorMessage(error));
+		return errorResponse(400, convertCaughtError(error));
 	}
 }
 
 async function handleMediaRead(env: IWorkerEnv, id: string): Promise<Response> {
 	const { row, data } = await readStoredMedia(env, id);
-	if (!row || !data) return errorResponse(404, '媒体不存在或已过期');
+	if (!row || !data) return errorResponse(404, new Error('媒体不存在或已过期'));
 	return mediaResponse(row, data);
 }
 
@@ -247,13 +255,13 @@ async function handleVerifySignature(request: Request, env: IWorkerEnv): Promise
 	try {
 		const body = (await readJson(request)) as { signature?: unknown; timestamp?: unknown; body?: unknown };
 		if (typeof body.signature !== 'string' || typeof body.timestamp !== 'string' || typeof body.body !== 'string') {
-			return errorResponse(400, '签名验证需要 signature、timestamp、body 三个字符串');
+			return errorResponse(400, new Error('签名验证需要 signature、timestamp、body 三个字符串'));
 		}
 		// 复用 SDK 的 Ed25519 验签实现
 		const valid = new QQBotSignature(webhookSecret(env)).verify(body.timestamp, body.body, body.signature.trim());
 		return jsonResponse({ ok: true, valid });
 	} catch (error: unknown) {
-		return errorResponse(400, errorMessage(error));
+		return errorResponse(400, convertCaughtError(error));
 	}
 }
 
@@ -283,23 +291,27 @@ async function handleApi(request: Request, env: IWorkerEnv, url: URL): Promise<R
 		const id = Number.parseInt(eventMatch[1], 10);
 		if (request.method === 'DELETE') {
 			const deleted = await deleteEvent(env.EVENTS_DB, id);
-			return deleted ? jsonResponse({ ok: true }) : errorResponse(404, '事件不存在');
+			return deleted ? jsonResponse({ ok: true }) : errorResponse(404, new Error('事件不存在'));
 		}
-		return errorResponse(405, '不支持的请求方法');
+		return errorResponse(405, new Error('不支持的请求方法'));
 	}
 	const retryMatch = EVENT_RETRY_PATH.exec(path);
 	if (retryMatch && request.method === 'POST') {
 		const id = Number.parseInt(retryMatch[1], 10);
 		const retried = await retryEvent(env.EVENTS_DB, id);
-		return retried ? jsonResponse({ ok: true }) : errorResponse(404, '事件不存在');
+		return retried ? jsonResponse({ ok: true }) : errorResponse(404, new Error('事件不存在'));
 	}
 
-	if (request.method === 'POST' && path === '/api/send') return handleSend(request, env);
+	if ((request.method === 'POST' || request.method === 'GET') && path === '/api/send') {
+		const response = await handleSend(request, env);
+		if (request.method === 'GET') response.headers.set('cache-control', 'no-store');
+		return response;
+	}
 	if (request.method === 'POST' && path === '/api/media') return handleMediaUpload(request, env);
 	const mediaMatch = API_MEDIA_PATH.exec(path);
 	if (mediaMatch && request.method === 'DELETE') {
 		const removed = await removeMedia(env, mediaMatch[1]);
-		return removed ? jsonResponse({ ok: true }) : errorResponse(404, '媒体不存在');
+		return removed ? jsonResponse({ ok: true }) : errorResponse(404, new Error('媒体不存在'));
 	}
 
 	if (request.method === 'POST' && path === '/api/consumer') {
@@ -307,10 +319,10 @@ async function handleApi(request: Request, env: IWorkerEnv, url: URL): Promise<R
 		try {
 			body = (await readJson(request)) as { id?: unknown; notifyUrl?: unknown };
 		} catch (error: unknown) {
-			return errorResponse(400, errorMessage(error));
+			return errorResponse(400, convertCaughtError(error));
 		}
 		if (typeof body.id !== 'string' || !body.id || typeof body.notifyUrl !== 'string' || !HTTPS_URL.test(body.notifyUrl)) {
-			return errorResponse(400, 'consumer 注册需要 id 与 https notifyUrl');
+			return errorResponse(400, new Error('consumer 注册需要 id 与 https notifyUrl'));
 		}
 		await upsertConsumer(env.EVENTS_DB, body.id, body.notifyUrl);
 		return jsonResponse({ ok: true });
@@ -321,7 +333,7 @@ async function handleApi(request: Request, env: IWorkerEnv, url: URL): Promise<R
 		return jsonResponse({ ok: true });
 	}
 
-	return errorResponse(404, '接口不存在');
+	return errorResponse(404, new Error('接口不存在'));
 }
 
 export async function handleFetch(request: Request, env: IWorkerEnv, ctx: IWorkerExecutionContext): Promise<Response> {
@@ -349,14 +361,14 @@ export async function handleFetch(request: Request, env: IWorkerEnv, ctx: IWorke
 
 		if (path === '/api' || path.startsWith('/api/')) {
 			const auth = authenticate(request, env);
-			if (!auth.ok) return auth.response ?? errorResponse(401, '认证失败');
+			if (!auth.ok) return auth.response ?? errorResponse(401, new Error('认证失败'));
 			return await handleApi(request, env, url);
 		}
 
 		return new Response('Not Found', { status: 404 });
 	} catch (error: unknown) {
 		console.error(`worker: 请求处理失败 ${request.method} ${path}`, error);
-		return errorResponse(500, errorMessage(error));
+		return errorResponse(500, convertCaughtError(error));
 	}
 }
 

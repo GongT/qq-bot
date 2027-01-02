@@ -25,7 +25,8 @@ describe('AdminNotifier', () => {
 		expect(calls[0].init.method).toBe('POST');
 		expect(new Headers(calls[0].init.headers).get('authorization')).toBe('Bearer secret');
 		expect(JSON.parse(String(calls[0].init.body))).toEqual({
-			target: { kind: 'user', openid: 'user-1' },
+			kind: 'user',
+			openid: 'user-1',
 			content: 'hello',
 		});
 	});

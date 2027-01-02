@@ -15,9 +15,9 @@ export interface IMediaInput {
 	readonly fileInfo?: string;
 }
 
-export interface ISendMessageInput {
-	readonly target: ITargetInput;
+export interface ISendMessageInput extends ITargetInput {
 	readonly content?: string;
+	readonly markdown?: string;
 	readonly media?: IMediaInput;
 	readonly msgId?: string;
 	readonly msgSeq?: number;
@@ -33,8 +33,8 @@ export function createSdk(env: IWorkerEnv, fetchImpl?: typeof fetch): QQBotSDK {
 }
 
 export function parseTarget(input: ITargetInput): IQQTarget {
-	if (input.kind !== 'group' && input.kind !== 'user') throw new Error('target.kind 必须是 group 或 user');
-	if (typeof input.openid !== 'string' || !input.openid) throw new Error('target.openid 不能为空');
+	if (input.kind !== 'group' && input.kind !== 'user') throw new Error('kind 必须是 group 或 user');
+	if (typeof input.openid !== 'string' || !input.openid) throw new Error('openid 不能为空');
 	return { kind: input.kind, openid: input.openid };
 }
 
@@ -48,16 +48,24 @@ function commonFields(input: ISendMessageInput): IQQMessageCommon & { content?: 
 
 /** 根据发送请求调用 QQ API，代传媒体由 Worker 上传到 QQ */
 export async function sendMessage(env: IWorkerEnv, input: ISendMessageInput, sdk = createSdk(env)): Promise<unknown> {
-	const target = parseTarget(input.target);
+	const target = parseTarget({ kind: input.kind, openid: input.openid === undefined ? env.ADMIN_OPENID : input.openid });
 
-	if (input.media) {
+	const isMedia = !!input.media;
+	const isText = typeof input.content === 'string';
+	const isMarkdown = typeof input.markdown === 'string';
+
+	const activate = [isMedia, isText, isMarkdown].reduce((a, b) => a + (b ? 1 : 0), 0);
+	if (activate !== 1) throw new Error('只能设置一个消息类型字段');
+
+	if (isMedia) {
 		const fileInfo = await resolveFileInfo(env, target, input.media, sdk);
 		return sdk.sendMedia(target, fileInfo, commonFields(input));
-	}
-	if (typeof input.content === 'string') {
+	} else if (isText) {
 		return sdk.sendText(target, input.content, commonFields(input));
+	} else if (isMarkdown) {
+		return sdk.sendMarkdown(target, input.markdown, commonFields(input));
 	}
-	throw new Error('发送请求必须包含 content 或 media');
+	throw new Error('发送请求必须包含 content 或 media 或 markdown');
 }
 
 async function resolveFileInfo(env: IWorkerEnv, target: IQQTarget, media: IMediaInput, sdk: QQBotSDK): Promise<string> {

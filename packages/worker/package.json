@@ -4,11 +4,13 @@
 	"description": "QQ机器人Cloudflare Worker",
 	"type": "module",
 	"scripts": {
-		"prebuild": "node scripts/make-workers-types.ts",
+		"prebuild": "pnpm --dir ../qq-bot-sdk run build && node scripts/make-workers-types.ts",
 		"build": "vite build",
 		"watch": "vite",
+		"predeploy": "pnpm --dir ../qq-bot-sdk run build",
 		"deploy": "vite-node scripts/deploy.ts",
 		"typecheck": "tsc -b src",
+		"pretest": "pnpm --dir ../qq-bot-sdk run build",
 		"test": "vitest run",
 		"create-api-token": "node scripts/create-api-token.ts"
 	},

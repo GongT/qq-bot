@@ -1,4 +1,4 @@
-import type { IMediaReference, IMessageOptions, IMessageTarget, IUploadMediaOptions, IUploadedMedia } from 'context';
+import type { IMediaReference, IMessageMarkdownOptions, IMessageOptions, IMessageTarget, IUploadedMedia, IUploadMediaOptions } from 'context';
 import type { FetchLike } from './fetch.js';
 
 const TRAILING_SLASHES = /\/+$/;
@@ -9,10 +9,15 @@ export interface IWorkerClientOptions {
 	readonly fetch: FetchLike;
 }
 
-export interface IWorkerSendMessage {
+export interface IWorkerSendMessage extends IMessageMarkdownOptions {
 	readonly target: IMessageTarget;
+
+	// 消息内容字段必须有一个，且只能有一个
+
 	readonly content?: string;
+	readonly markdown?: string;
 	readonly media?: IMediaReference;
+
 	readonly msgId?: string;
 	readonly msgSeq?: number;
 }
@@ -40,10 +45,11 @@ export class WorkerClient {
 	}
 
 	async sendMessage(message: IWorkerSendMessage): Promise<Record<string, unknown>> {
+		const { target, ...fields } = message;
 		return this.requestJson('/api/send', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(message),
+			body: JSON.stringify({ ...target, ...fields }),
 		});
 	}
 
@@ -53,6 +59,10 @@ export class WorkerClient {
 
 	async sendMedia(target: IMessageTarget, media: IMediaReference, options: IMessageOptions = {}): Promise<Record<string, unknown>> {
 		return this.sendMessage({ target, media, ...options });
+	}
+
+	async sendMarkdown(target: IMessageTarget, content: string, options: IMessageOptions & IMessageMarkdownOptions = {}): Promise<Record<string, unknown>> {
+		return this.sendMessage({ target, markdown: content, ...options });
 	}
 
 	async uploadMedia(data: Blob, options: IUploadMediaOptions = {}): Promise<IUploadedMedia> {

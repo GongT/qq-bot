@@ -55,7 +55,7 @@ export class AdminNotifier implements IMessageSender {
 				authorization: `Bearer ${this.options.psk}`,
 				'content-type': 'application/json',
 			},
-			body: JSON.stringify({ target, content: message }),
+			body: JSON.stringify({ ...target, content: message }),
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
 		if (!response.ok) {
